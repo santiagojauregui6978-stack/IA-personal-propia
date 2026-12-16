@@ -11,11 +11,13 @@ IA Personal Propia debe funcionar como asistente privado del propietario, no com
 - Las funciones RPC de conversación, tareas y memoria quedaron en modo `SECURITY INVOKER`, con privilegios mínimos y RLS por propietario; se verificó que desaparecieron los avisos de funciones `SECURITY DEFINER` ejecutables por usuarios autenticados.
 - Se añadieron funciones RPC autenticadas para listar/crear tareas, cambiar su estado y aprobar/rechazar propuestas de memoria.
 - La API autenticada `ia-personal-api` está desplegada y preparada para Groq. Se corrigió el enrutamiento de endpoints y se añadieron operaciones autenticadas para tareas y revisión de propuestas de memoria.
-- La interfaz `ia-personal-web` está desplegada en versión 8. Se corrigió un error de sintaxis JavaScript, se añadió el alta de cuenta por correo y una pantalla básica para crear/terminar tareas y revisar propuestas de memoria.
+- La interfaz `ia-personal-web` está desplegada en versión 9. Se corrigió un error de sintaxis JavaScript, se añadió el alta de cuenta por correo y una pantalla básica para crear/terminar tareas y revisar propuestas de memoria.
 - Hay una cuenta registrada en Supabase, pero todavía falta probar el acceso desde la pantalla de la app.
 - La clave privada `GROQ_API_KEY` todavía debe cargarse en Supabase. Sin ella no hay respuestas reales del modelo.
 - La cuenta de propietario todavía debe registrarse desde la pantalla de la aplicación; el recuento de usuarios era cero al revisar.
-- Las extensiones `pg_cron` y `pg_net` están disponibles en el catálogo pero todavía no están instaladas. Por lo tanto, el trabajador automático periódico aún no está activo.
+- El trabajador `ia-personal-worker` está desplegado (versión 1). Solo procesa una tarea por ciclo, guarda el avance y puede continuar cada 15 minutos; no realiza acciones externas sin herramientas.
+- Las extensiones `pg_cron` y `pg_net` están instaladas. El trabajo programado `ia-personal-worker` existe pero permanece pausado (`active=false`) hasta que el propietario configure Groq y se complete la prueba.
+- La URL del proyecto, la clave publicable y un token interno aleatorio del trabajador están guardados en Supabase Vault; el token no se expone en el cliente ni en GitHub.
 - No se ha habilitado facturación ni un proveedor pago.
 
 ## Diseño de autonomía
@@ -40,9 +42,9 @@ El teléfono no necesita permanecer encendido. El trabajo periódico puede ejecu
 2. Probar inicio de sesión, envío de mensaje, respuesta real y persistencia del historial.
 3. Probar la creación y finalización de tareas y el circuito de revisión de memoria con la cuenta del propietario.
 4. Diseñar y desplegar el trabajador autónomo con límites por paso, bloqueo de tareas, reintentos, registro de eventos y pausa de emergencia.
-5. Habilitar `pg_cron` y `pg_net` solo cuando el trabajador esté probado y exista una forma segura de autorizar sus llamadas.
-6. Desplegar el trabajador con límites de pasos, reintentos, registro de eventos y pausa de emergencia.
-7. Añadir panel de actividad, permisos del propietario y controles de consumo.
+5. Probar el chat, la creación de tareas y el worker con una tarea pequeña; luego activar el trabajo programado de 15 minutos.
+6. Añadir controles de actividad, permisos del propietario y presupuesto de consumo.
+
 
 ## Restricción de costos
 Mantener Supabase en el plan gratuito y Groq en su nivel gratuito mientras sea viable. No habilitar pagos, facturación ni servicios de pago sin decisión expresa del propietario. Las cuotas gratuitas pueden cambiar y no garantizan disponibilidad ilimitada.
