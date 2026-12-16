@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="Asistente personal privado para Android.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <title>IA Personal Propia</title>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="mark" aria-hidden="true">IA</div>
+      <div><h1>IA Personal</h1><p>Tu asistente privado</p></div>
+      <span class="status" title="Prototipo local">LOCAL</span>
+    </header>
+    <section class="welcome" aria-label="Bienvenida">
+      <div class="orb" aria-hidden="true">✦</div>
+      <h2>Hola. Estoy acá.</h2>
+      <p>Podés escribirme o usar el micrófono. Esta primera versión prueba la interfaz y la voz; todavía falta conectar el motor de inteligencia artificial.</p>
+    </section>
+    <section id="conversation" class="conversation" aria-live="polite" aria-label="Conversación">
+      <div class="empty" id="empty">Cuando empieces, la conversación aparece acá.</div>
+    </section>
+    <div class="tools">
+      <button id="speakToggle" class="tool" type="button" aria-pressed="false">🔊 Leer respuestas: sí</button>
+      <button id="clearChat" class="tool" type="button">Borrar conversación</button>
+    </div>
+    <form id="composer" class="composer">
+      <button id="micButton" class="mic" type="button" aria-label="Dictar por micrófono">🎙</button>
+      <textarea id="message" rows="1" placeholder="Escribí lo que necesitás..." aria-label="Tu mensaje"></textarea>
+      <button class="send" type="submit" aria-label="Enviar mensaje">➤</button>
+    </form>
+    <p id="notice" class="notice">El audio se reproduce por la salida elegida en Android: teléfono o Bluetooth.</p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
