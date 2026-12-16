@@ -7,14 +7,12 @@ IA Personal Propia debe funcionar como asistente privado del propietario, no com
 - Proyecto Supabase existente: `IA Personal Propia`, región `sa-east-1`, estado `ACTIVE_HEALTHY`, organización en plan Free.
 - Base de datos aproximada: 11 MB; seis tablas privadas; sin buckets de Storage.
 - Ya existen tablas privadas para `memories`, `memory_proposals`, `tasks`, `task_events`, `conversations` y `conversation_messages`.
-- Se añadieron funciones RPC autenticadas para listar/crear tareas, cambiar su estado y aprobar/rechazar propuestas de memoria.
 - Las funciones RPC de conversación, tareas y memoria quedaron en modo `SECURITY INVOKER`, con privilegios mínimos y RLS por propietario; se verificó que desaparecieron los avisos de funciones `SECURITY DEFINER` ejecutables por usuarios autenticados.
 - Se añadieron funciones RPC autenticadas para listar/crear tareas, cambiar su estado y aprobar/rechazar propuestas de memoria.
 - La API autenticada `ia-personal-api` está desplegada y preparada para Groq. Se corrigió el enrutamiento de endpoints y se añadieron operaciones autenticadas para tareas y revisión de propuestas de memoria.
 - La interfaz `ia-personal-web` está desplegada en versión 9. Se corrigió un error de sintaxis JavaScript, se añadió el alta de cuenta por correo y una pantalla básica para crear/terminar tareas y revisar propuestas de memoria.
-- Hay una cuenta registrada en Supabase, pero todavía falta probar el acceso desde la pantalla de la app.
+- Hay una cuenta registrada en Supabase; se debe probar el acceso con esa cuenta existente, sin crear otra innecesariamente.
 - La clave privada `GROQ_API_KEY` todavía debe cargarse en Supabase. Sin ella no hay respuestas reales del modelo.
-- La cuenta de propietario todavía debe registrarse desde la pantalla de la aplicación; el recuento de usuarios era cero al revisar.
 - El trabajador `ia-personal-worker` está desplegado (versión 1). Solo procesa una tarea por ciclo, guarda el avance y puede continuar cada 15 minutos; no realiza acciones externas sin herramientas.
 - Las extensiones `pg_cron` y `pg_net` están instaladas. El trabajo programado `ia-personal-worker` existe pero permanece pausado (`active=false`) hasta que el propietario configure Groq y se complete la prueba.
 - La URL del proyecto, la clave publicable y un token interno aleatorio del trabajador están guardados en Supabase Vault; el token no se expone en el cliente ni en GitHub.
@@ -38,11 +36,11 @@ IA Personal Propia debe funcionar como asistente privado del propietario, no com
 El teléfono no necesita permanecer encendido. El trabajo periódico puede ejecutarse en la nube mediante Supabase Cron + pg_net + Edge Functions. No es un proceso literalmente ininterrumpido: se ejecuta en ciclos, sujeto a cuotas, disponibilidad y límites del plan gratuito. Se propone empezar con ciclos moderados y ajustar según consumo real.
 
 ## Próximas etapas
-1. El propietario crea una clave gratuita de Groq y la carga directamente como secreto `GROQ_API_KEY` en Supabase; nunca compartirla por chat ni guardarla en GitHub.
-2. Probar inicio de sesión, envío de mensaje, respuesta real y persistencia del historial.
-3. Probar la creación y finalización de tareas y el circuito de revisión de memoria con la cuenta del propietario.
-4. Diseñar y desplegar el trabajador autónomo con límites por paso, bloqueo de tareas, reintentos, registro de eventos y pausa de emergencia.
-5. Probar el chat, la creación de tareas y el worker con una tarea pequeña; luego activar el trabajo programado de 15 minutos.
+1. Cargar una clave gratuita de Groq directamente como secreto `GROQ_API_KEY` en Supabase; nunca compartirla por chat ni guardarla en GitHub.
+2. Iniciar sesión con la cuenta ya registrada y probar el chat, la creación de tareas y el historial.
+3. Ejecutar una tarea pequeña con el trabajador y revisar el resultado.
+4. Activar el trabajo programado de 15 minutos cuando el chat y el trabajador hayan pasado la prueba.
+5. Ampliar las herramientas conectadas para que la IA pueda investigar y ejecutar tareas externas autorizadas, manteniendo límites de gasto y confirmaciones críticas.
 6. Añadir controles de actividad, permisos del propietario y presupuesto de consumo.
 
 
