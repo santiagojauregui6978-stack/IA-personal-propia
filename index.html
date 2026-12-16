@@ -91,7 +91,7 @@ async function loadMemoryProposals(){
  }catch(e){err('memoryError',e.message)}
 }
 async function openConversation(id){
- current=id;renderConversations();const c=conversations.find(x=>x.id===id);$('chatTitle').textContent=c?.title||'Conversación';$('messages').replaceChildren();
+ err('chatError','');current=id;renderConversations();const c=conversations.find(x=>x.id===id);$('chatTitle').textContent=c?.title||'Conversación';$('messages').replaceChildren();
  try{const data=await api('/conversations/'+id+'/messages');(data.messages||[]).forEach(m=>addBubble(m.role,m.content));if(!(data.messages||[]).length)addBubble('assistant','Conversación lista. Escribí o dictá un mensaje y te respondo con el motor de IA.')}
  catch(e){err('chatError',e.message)}
 }
