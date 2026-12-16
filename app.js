@@ -1,0 +1,19 @@
+const form=document.querySelector("#composer");
+const input=document.querySelector("#message");
+const conversation=document.querySelector("#conversation");
+const empty=document.querySelector("#empty");
+const mic=document.querySelector("#micButton");
+const speakToggle=document.querySelector("#speakToggle");
+const clearChat=document.querySelector("#clearChat");
+const notice=document.querySelector("#notice");
+let readAloud=true;
+let recognition=null;
+function addBubble(text,who){empty?.remove();const item=document.createElement("div");item.className="bubble "+who;item.textContent=text;conversation.appendChild(item);conversation.scrollTop=conversation.scrollHeight;return item}
+function answer(text){addBubble("Recibí tu mensaje. La interfaz ya funciona, pero todavía no estoy conectada a un motor de IA. El próximo paso es conectar el servicio de inteligencia artificial de forma segura.", "assistant");if(readAloud&&"speechSynthesis"in window){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance("Recibí tu mensaje. La interfaz funciona. Todavía falta conectar el motor de inteligencia artificial."))}}
+form.addEventListener("submit",e=>{e.preventDefault();const text=input.value.trim();if(!text)return;addBubble(text,"user");input.value="";input.style.height="auto";answer(text)});
+input.addEventListener("input",()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,120)+"px"});
+speakToggle.addEventListener("click",()=>{readAloud=!readAloud;speakToggle.textContent="🔊 Leer respuestas: "+(readAloud?"sí":"no");speakToggle.setAttribute("aria-pressed",String(!readAloud));if(!readAloud&&"speechSynthesis"in window)speechSynthesis.cancel()});
+clearChat.addEventListener("click",()=>{conversation.replaceChildren();const msg=document.createElement("div");msg.id="empty";msg.className="empty";msg.textContent="Cuando empieces, la conversación aparece acá.";conversation.appendChild(msg);if("speechSynthesis"in window)speechSynthesis.cancel()});
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SpeechRecognition){recognition=new SpeechRecognition();recognition.lang="es-AR";recognition.interimResults=false;recognition.onresult=e=>{input.value=e.results[0][0].transcript;input.focus()};recognition.onerror=()=>{notice.textContent="No se pudo usar el micrófono. Revisá el permiso de Chrome."};recognition.onend=()=>mic.classList.remove("listening");mic.addEventListener("click",()=>{try{recognition.start();mic.classList.add("listening");notice.textContent="Te estoy escuchando..."}catch(_){notice.textContent="El micrófono ya está activo."}})}else{mic.disabled=true;mic.title="El navegador no ofrece dictado por voz";notice.textContent="Este navegador no ofrece dictado por voz. Podés escribir normalmente."}
+if("serviceWorker"in navigator&&location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
