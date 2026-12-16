@@ -8,11 +8,14 @@ IA Personal Propia debe funcionar como asistente privado del propietario, no com
 - Base de datos aproximada: 11 MB; seis tablas privadas; sin buckets de Storage.
 - Ya existen tablas privadas para `memories`, `memory_proposals`, `tasks`, `task_events`, `conversations` y `conversation_messages`.
 - Se añadieron funciones RPC autenticadas para listar/crear tareas, cambiar su estado y aprobar/rechazar propuestas de memoria.
+- Las funciones RPC de conversación, tareas y memoria quedaron en modo `SECURITY INVOKER`, con privilegios mínimos y RLS por propietario; se verificó que desaparecieron los avisos de funciones `SECURITY DEFINER` ejecutables por usuarios autenticados.
+- Se añadieron funciones RPC autenticadas para listar/crear tareas, cambiar su estado y aprobar/rechazar propuestas de memoria.
 - La API autenticada `ia-personal-api` está desplegada y preparada para Groq. Se corrigió el enrutamiento de endpoints y se añadieron operaciones autenticadas para tareas y revisión de propuestas de memoria.
 - La interfaz `ia-personal-web` está desplegada en versión 8. Se corrigió un error de sintaxis JavaScript, se añadió el alta de cuenta por correo y una pantalla básica para crear/terminar tareas y revisar propuestas de memoria.
+- Hay una cuenta registrada en Supabase, pero todavía falta probar el acceso desde la pantalla de la app.
 - La clave privada `GROQ_API_KEY` todavía debe cargarse en Supabase. Sin ella no hay respuestas reales del modelo.
 - La cuenta de propietario todavía debe registrarse desde la pantalla de la aplicación; el recuento de usuarios era cero al revisar.
-- Las extensiones `pg_cron` y `pg_net` todavía no están habilitadas. Por lo tanto, el trabajador automático periódico aún no está activo.
+- Las extensiones `pg_cron` y `pg_net` están disponibles en el catálogo pero todavía no están instaladas. Por lo tanto, el trabajador automático periódico aún no está activo.
 - No se ha habilitado facturación ni un proveedor pago.
 
 ## Diseño de autonomía
