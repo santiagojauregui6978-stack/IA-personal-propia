@@ -1,32 +1,29 @@
 # IA Personal Propia
 
-Asistente privado pensado para Android, con entrada por escritura y micrófono, y salida por el parlante del teléfono o dispositivos Bluetooth conectados.
+Asistente personal privado para Android, pensado para conversar por texto y voz, usando el micrófono y la salida de audio activa del teléfono o de Bluetooth.
 
-## Objetivo del primer MVP
-- Interfaz simple y legible para el Motorola Edge 60 Fusion.
-- Conversación por texto.
-- Dictado por micrófono cuando Chrome/Android lo soporte.
-- Lectura de respuestas en voz alta con las voces disponibles en Android.
-- Conversación de prueba guardada localmente en el navegador.
-- Instalación como aplicación web progresiva (PWA).
-- Publicación automática mediante GitHub Actions y GitHub Pages.
+## Aplicación
+La versión privada con inicio de sesión e historial se publica como PWA en Supabase:
+https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-personal-web
 
-## Estado actual
-La primera versión de la interfaz está cargada en la rama `main`. Incluye controles de escritura, micrófono, lectura en voz alta, borrado y recuperación de la conversación local.
+La versión de GitHub Pages es el primer prototipo estático y no es la aplicación privada definitiva.
 
-**Todavía no está conectada a un modelo de inteligencia artificial.** Las respuestas actuales son mensajes de prueba. La siguiente etapa es conectar un backend seguro y el motor de IA, sin exponer claves privadas en el código del teléfono.
+## Funciones preparadas
+- Inicio de sesión con Supabase Auth.
+- Conversaciones guardadas en Supabase.
+- Motor de lenguaje conectado a Groq mediante una función segura de servidor.
+- Modelo inicial gratuito: `openai/gpt-oss-20b`.
+- Dictado por micrófono mediante Web Speech API, cuando Chrome/Android lo permita.
+- Lectura de respuestas en voz alta mediante las voces disponibles en Android.
+- Instalación como PWA en la pantalla de inicio.
 
-## Privacidad y límites
-- El historial de esta versión se guarda en el almacenamiento local del navegador de ese dispositivo.
-- El botón «Borrar conversación» elimina ese historial local.
-- El reconocimiento de voz puede procesarse mediante los servicios de Android/Chrome, según la configuración del teléfono.
-- No se envían conversaciones a un backend propio en esta etapa.
+## Estado de activación
+La aplicación, las funciones de backend y el almacenamiento de mensajes están preparados. Falta crear la cuenta gratuita de Groq y agregar su clave como secreto privado `GROQ_API_KEY` en Supabase. Hasta ese momento no habrá respuestas reales del modelo.
 
-## Publicación
-El flujo de GitHub Actions intenta publicar el contenido del repositorio en GitHub Pages cada vez que se actualiza la rama `main`. La primera publicación puede requerir habilitar GitHub Pages en la configuración del repositorio.
+No se configuró una tarjeta, facturación ni plan pago. El plan gratuito de Groq tiene límites de uso que pueden cambiar; consultar https://console.groq.com/docs/rate-limits.
 
-## Próximas etapas
-1. Confirmar la publicación y probar la PWA en Android.
-2. Crear el backend y conectar el modelo de IA mediante credenciales seguras.
-3. Incorporar memoria configurable, permisos y controles de privacidad.
-4. Probar micrófono, parlante del teléfono y Bluetooth en el Motorola.
+## Instalación en Android
+Abrir la URL de la aplicación en Chrome y elegir **Instalar** o **Agregar a pantalla principal**. La guía técnica completa está en [docs/IA-ENGINE-SETUP.md](docs/IA-ENGINE-SETUP.md).
+
+## Seguridad
+Las claves privadas permanecen en el servidor. Nunca incluir claves de proveedores en archivos públicos, JavaScript del navegador o capturas. Las conversaciones requieren autenticación y se guardan en el proyecto privado de Supabase.
