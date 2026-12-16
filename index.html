@@ -1,15 +1,114 @@
 <!doctype html>
 <html lang="es">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="0;url=https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-personal-web">
-<meta name="robots" content="noindex">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101b2a"><meta name="description" content="Tu asistente personal privado."><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/functions/v1/ia-personal-web?icon=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>IA Personal</title>
-<script>location.replace("https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-personal-web");</script>
+<style>
+:root{color-scheme:dark;--bg:#0c1420;--panel:#142235;--panel2:#1a2b40;--line:#293e56;--text:#f2f6fb;--muted:#a9b8c9;--accent:#8cc8b5;--danger:#ff9e9e}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#13243a 0%,var(--bg) 55%);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+button,input,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:14px;padding:13px 16px;background:var(--accent);color:#102019;font-weight:700}button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:not-allowed}
+.wrap{max-width:760px;margin:auto;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);min-height:100vh;display:flex;flex-direction:column}
+header{padding:22px 4px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{display:flex;align-items:center;gap:12px}.mark{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#9bd8c4,#477c82);display:grid;place-items:center;color:#102019;font-size:22px;font-weight:900}.brand strong{display:block;font-size:18px}.brand small{color:var(--muted)}
+main{flex:1;display:flex;flex-direction:column;gap:14px}.panel{background:rgba(20,34,53,.94);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 10px 32px #0002}
+h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px 0 0}.field{display:flex;flex-direction:column;gap:7px;margin:14px 0}.field label{font-size:13px;color:var(--muted)}input,textarea{width:100%;border:1px solid var(--line);background:#0d1928;color:var(--text);border-radius:13px;padding:14px;outline:none}input:focus,textarea:focus{border-color:var(--accent)}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.note{font-size:12px;color:var(--muted);margin-top:12px}.error{color:var(--danger);font-size:13px;min-height:20px}.hidden{display:none!important}
+.chathead{display:flex;align-items:center;justify-content:space-between;gap:8px}.chatlist{display:flex;gap:8px;overflow:auto;padding:2px 0 8px}.chatitem{white-space:nowrap;background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:9px 12px;border-radius:12px;font-size:13px}.chatitem.active{border-color:var(--accent);color:var(--accent)}
+.messages{display:flex;flex-direction:column;gap:10px;min-height:180px;max-height:48vh;overflow:auto;padding:6px 2px}.bubble{max-width:90%;padding:12px 14px;border-radius:16px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}.bubble.user{align-self:flex-end;background:#244c4b}.bubble.assistant{align-self:flex-start;background:#1c3047;border:1px solid var(--line)}.bubble small{display:block;color:#b4c4d5;font-size:10px;margin-bottom:4px}
+.composer{display:flex;gap:8px;align-items:flex-end}.composer textarea{min-height:50px;max-height:120px;resize:vertical}.composer button{min-width:52px;padding:14px}.status{font-size:12px;color:var(--muted);text-align:center;padding:12px 0 18px}
+@media(min-width:600px){.wrap{padding-left:24px;padding-right:24px}.panel{padding:24px}}
+</style>
 </head>
-<body>
-<p>Abriendo IA Personal…</p>
-<p><a href="https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-personal-web">Entrar a IA Personal</a></p>
-</body>
-</html>
+<body><div class="wrap">
+<header><div class="brand"><div class="mark">IA</div><div><strong>IA Personal</strong><small>Tu espacio privado</small></div></div><div style="display:flex;gap:8px"><button id="install" class="secondary hidden">Instalar</button><button id="logout" class="secondary hidden">Salir</button></div></header>
+<main>
+<section id="login" class="panel"><h1>Entrar a tu IA</h1><p>Este espacio guarda tus conversaciones en tu cuenta privada.</p>
+<div class="field"><label for="email">Correo electrónico</label><input id="email" type="email" autocomplete="username" ></div>
+<div class="field"><label for="password">Contraseña de Supabase</label><input id="password" type="password" autocomplete="current-password" placeholder="Tu contraseña"></div>
+<div class="actions"><button id="signin">Iniciar sesión</button><button id="signup" class="secondary">Crear mi cuenta</button><button id="reset" class="secondary">Recuperar contraseña</button></div><div id="loginError" class="error"></div>
+<div class="note">No compartas tu contraseña con nadie. Si no la recordás, usá “Recuperar contraseña”.</div></section>
+<section id="app" class="hidden">
+<div class="panel"><div class="chathead"><div><strong>Conversaciones</strong><p>Guardadas en tu cuenta.</p></div><button id="newChat">＋ Nueva</button></div><div id="chatlist" class="chatlist"></div></div>
+<div class="panel"><div class="chathead"><div><strong>Mis tareas</strong><p>Objetivos y trabajos que la IA podrá retomar.</p></div></div>
+<div class="field"><input id="taskTitle" maxlength="160" placeholder="Nueva tarea u objetivo…"></div>
+<div class="field"><input id="taskDescription" maxlength="4000" placeholder="Detalle (opcional)"></div>
+<div class="actions"><button id="addTask" class="secondary" type="button">＋ Agregar tarea</button></div>
+<div id="taskList" class="chatlist"></div>
+<div id="taskError" class="error"></div></div>
+<div class="panel"><div class="chathead"><div><strong>Memorias para revisar</strong><p>La IA propondrá recuerdos; vos decidís cuáles guardar.</p></div></div>
+<div id="memoryList"></div><div id="memoryError" class="error"></div></div>
+<div class="panel"><div class="chathead"><div><strong id="chatTitle">Tu conversación</strong><p id="chatSubtitle">Tus mensajes quedan guardados.</p></div></div>
+<div id="messages" class="messages"><div class="bubble assistant"><small>IA PERSONAL</small>La conexión de tu espacio está lista. Todavía falta conectar el modelo de inteligencia artificial; por ahora podemos comprobar el guardado y la recuperación de mensajes.</div></div>
+<div class="actions"><button id="speakToggle" class="secondary" type="button" aria-pressed="true">🔊 Leer respuestas: sí</button></div><div class="composer"><textarea id="message" rows="1" placeholder="Escribí un mensaje…"></textarea><button id="mic" class="secondary" title="Dictar">🎙</button><button id="send" title="Enviar">➤</button></div><div id="chatError" class="error"></div></div>
+</section>
+</main><div class="status">IA Personal · Motor Groq gratuito · Conversaciones privadas</div></div>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const SUPABASE_URL='https://nyoaaaapshdptqiwjtpv.supabase.co';
+const SUPABASE_KEY='sb_publishable_ZjXRaBQQ-jRr8rZwYF-R1A_4e0-KsXL';
+const API=SUPABASE_URL+'/functions/v1/ia-personal-api';
+const sb=createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=id=>document.getElementById(id);
+let current=null, conversations=[];
+function err(id,msg){$(id).textContent=msg||''}
+function showApp(on){$('login').classList.toggle('hidden',on);$('app').classList.toggle('hidden',!on);$('logout').classList.toggle('hidden',!on)}
+async function api(path,method='GET',body){
+ const {data:{session}}=await sb.auth.getSession(); if(!session) throw new Error('La sesión venció. Volvé a iniciar sesión.');
+ const res=await fetch(API+path,{method,headers:{'Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const data=await res.json().catch(()=>({})); if(!res.ok) throw new Error(data.message||data.detail||data.error||'No se pudo completar la operación.'); return data;
+}
+function renderConversations(){
+ $('chatlist').replaceChildren();
+ conversations.forEach(c=>{const b=document.createElement('button');b.className='chatitem'+(current===c.id?' active':'');b.textContent=c.title||'Nueva conversación';b.onclick=()=>openConversation(c.id);$('chatlist').append(b)});
+}
+function addBubble(role,content){
+ const d=document.createElement('div');d.className='bubble '+(role==='user'?'user':'assistant');
+ const s=document.createElement('small');s.textContent=role==='user'?'VOS':'IA PERSONAL';d.append(s,document.createTextNode(content));$('messages').append(d);$('messages').scrollTop=$('messages').scrollHeight;
+}
+async function loadConversations(){
+ const data=await api('/conversations');conversations=data.conversations||[];
+ if(!conversations.length){const made=await api('/conversations','POST',{title:'Primera conversación'});if(made.conversation)conversations=[made.conversation]}
+ current=conversations[0]?.id||null;renderConversations();if(current)await openConversation(current);await loadTasks();await loadMemoryProposals();
+}
+async function loadTasks(){
+ try{const d=await api('/tasks');const list=$('taskList');list.replaceChildren();
+ (d.tasks||[]).forEach(t=>{const row=document.createElement('div');row.className='chatitem';row.style.whiteSpace='normal';row.style.display='flex';row.style.justifyContent='space-between';row.style.alignItems='center';row.style.gap='8px';
+ const label=document.createElement('span');const states={pending:'Pendiente',in_progress:'En marcha',paused:'Pausada',completed:'Completada',cancelled:'Cancelada'};label.textContent=(states[t.status]||t.status)+' · '+t.title;row.append(label);
+ if(t.status!=='completed'&&t.status!=='cancelled'){const actions=document.createElement('span');actions.style.display='flex';actions.style.gap='5px';
+ const toggle=document.createElement('button');toggle.className='secondary';toggle.textContent=t.status==='paused'?'Reanudar':'Pausar';toggle.onclick=async()=>{toggle.disabled=true;try{await api('/tasks/'+t.id+'/status','POST',{status:t.status==='paused'?'pending':'paused',note:t.status==='paused'?'Reanudada desde la aplicación':'Pausada desde la aplicación'});await loadTasks()}catch(e){err('taskError',e.message)}finally{toggle.disabled=false}};actions.append(toggle);
+ const done=document.createElement('button');done.className='secondary';done.textContent='Completar';done.onclick=async()=>{done.disabled=true;try{await api('/tasks/'+t.id+'/status','POST',{status:'completed',note:'Completada desde la aplicación'});await loadTasks()}catch(e){err('taskError',e.message)}finally{done.disabled=false}};actions.append(done);row.append(actions)}
+ list.append(row)});
+ if(!(d.tasks||[]).length){const p=document.createElement('p');p.textContent='Todavía no hay tareas. Agregá un objetivo para empezar.';list.append(p)}
+ }catch(e){err('taskError',e.message)}
+}
+$('addTask').onclick=async()=>{const title=$('taskTitle').value.trim();if(!title){err('taskError','Escribí el nombre de la tarea.');return}$('addTask').disabled=true;err('taskError','');try{await api('/tasks','POST',{title,description:$('taskDescription').value.trim()});$('taskTitle').value='';$('taskDescription').value='';await loadTasks()}catch(e){err('taskError',e.message)}finally{$('addTask').disabled=false}};
+async function loadMemoryProposals(){
+ try{const d=await api('/memory-proposals');const list=$('memoryList');list.replaceChildren();
+ (d.proposals||[]).forEach(m=>{const row=document.createElement('div');row.className='panel';row.style.marginTop='8px';const title=document.createElement('strong');title.textContent=m.title;const content=document.createElement('p');content.textContent=m.content;row.append(title,content);
+ const actions=document.createElement('div');actions.className='actions';
+ for(const decision of ['approved','rejected']){const b=document.createElement('button');b.className='secondary';b.textContent=decision==='approved'?'Guardar memoria':'Rechazar';b.onclick=async()=>{b.disabled=true;try{await api('/memory-proposals/'+m.id+'/decision','POST',{decision});await loadMemoryProposals()}catch(e){err('memoryError',e.message)}finally{b.disabled=false}};actions.append(b)}
+ row.append(actions);list.append(row)});
+ if(!(d.proposals||[]).length){const p=document.createElement('p');p.textContent='No hay memorias pendientes de revisión.';list.append(p)}
+ }catch(e){err('memoryError',e.message)}
+}
+async function openConversation(id){
+ current=id;renderConversations();const c=conversations.find(x=>x.id===id);$('chatTitle').textContent=c?.title||'Conversación';$('messages').replaceChildren();
+ try{const data=await api('/conversations/'+id+'/messages');(data.messages||[]).forEach(m=>addBubble(m.role,m.content));if(!(data.messages||[]).length)addBubble('assistant','Conversación lista. Escribí o dictá un mensaje y te respondo con el motor de IA.')}
+ catch(e){err('chatError',e.message)}
+}
+$('signin').onclick=async()=>{err('loginError','');$('signin').disabled=true;try{const {error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;showApp(true);await loadConversations()}catch(e){err('loginError',e.message)}finally{$('signin').disabled=false}};
+$('signup').onclick=async()=>{err('loginError','');const email=$('email').value.trim(),password=$('password').value;if(!email||!password){err('loginError','Ingresá tu correo y elegí una contraseña.');return}if(password.length<8){err('loginError','La contraseña debe tener al menos 8 caracteres.');return}$('signup').disabled=true;try{const {data,error}=await sb.auth.signUp({email,password});if(error)throw error;if(data.session){showApp(true);await loadConversations()}else{err('loginError','Cuenta solicitada. Revisá tu correo y confirmá el registro antes de iniciar sesión. También revisá Spam.')}}catch(e){err('loginError',e.message)}finally{$('signup').disabled=false}};
+$('reset').onclick=async()=>{err('loginError','');const email=$('email').value.trim();if(!email){err('loginError','Ingresá tu correo primero.');return}const {error}=await sb.auth.resetPasswordForEmail(email);err('loginError',error?error.message:'Si la cuenta existe, Supabase enviará un correo con los pasos para recuperar el acceso. Revisá también Spam.')};
+$('logout').onclick=async()=>{await sb.auth.signOut();showApp(false);$('password').value=''};
+$('newChat').onclick=async()=>{err('chatError','');try{const d=await api('/conversations','POST',{title:'Nueva conversación'});if(d.conversation){conversations.unshift(d.conversation);await openConversation(d.conversation.id)}}catch(e){err('chatError',e.message)}};
+$('send').onclick=async()=>{const content=$('message').value.trim();if(!content)return;if(!current){err('chatError','Creá una conversación primero.');return}$('send').disabled=true;err('chatError','');$('message').value='';addBubble('user',content);try{await api('/conversations/'+current+'/messages','POST',{content});const result=await api('/conversations/'+current+'/chat','POST',{});addBubble('assistant',result.reply);if(readAloud&&'speechSynthesis'in window){speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(result.reply);utterance.lang='es-AR';speechSynthesis.speak(utterance)}}catch(e){err('chatError',e.message)}finally{$('send').disabled=false}};
+let readAloud=true;$('speakToggle').onclick=()=>{readAloud=!readAloud;$('speakToggle').textContent='🔊 Leer respuestas: '+(readAloud?'sí':'no');$('speakToggle').setAttribute('aria-pressed',String(readAloud));if(!readAloud&&'speechSynthesis'in window)speechSynthesis.cancel()};
+$('message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('send').click()}});
+let installPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').classList.remove('hidden')});
+$('install').onclick=async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$('install').classList.add('hidden')};
+window.addEventListener('appinstalled',()=>{$('install').classList.add('hidden')});
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}))}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){$('mic').onclick=()=>{const r=new SR();r.lang='es-AR';r.interimResults=false;r.onresult=e=>{$('message').value+=($('message').value?' ':'')+e.results[0][0].transcript};r.onerror=()=>err('chatError','No se pudo usar el micrófono. Revisá el permiso del navegador.');r.start()}}else{$('mic').disabled=true;$('mic').title='Dictado no disponible en este navegador'}
+const {data:{session}}=await sb.auth.getSession();if(session){showApp(true);try{await loadConversations()}catch(e){err('chatError',e.message)}}else showApp(false);
+</script></body></html>
