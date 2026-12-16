@@ -16,6 +16,26 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 .messages{display:flex;flex-direction:column;gap:10px;min-height:180px;max-height:48vh;overflow:auto;padding:6px 2px}.bubble{max-width:90%;padding:12px 14px;border-radius:16px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}.bubble.user{align-self:flex-end;background:#244c4b}.bubble.assistant{align-self:flex-start;background:#1c3047;border:1px solid var(--line)}.bubble small{display:block;color:#b4c4d5;font-size:10px;margin-bottom:4px}
 .composer{display:flex;gap:8px;align-items:flex-end}.composer textarea{min-height:50px;max-height:120px;resize:vertical}.composer button{min-width:52px;padding:14px}.status{font-size:12px;color:var(--muted);text-align:center;padding:12px 0 18px}
 @media(min-width:600px){.wrap{padding-left:24px;padding-right:24px}.panel{padding:24px}}
+
+.mainnav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#101d2d;border:1px solid var(--line);padding:6px;border-radius:16px;margin:0 0 14px;position:sticky;top:0;z-index:5}
+.navbtn{background:transparent;color:var(--muted);padding:11px 5px;border-radius:11px;font-size:13px}
+.navbtn.active{background:#28483f;color:#d8fff0}
+.screen{animation:appear .18s ease}
+@keyframes appear{from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:none}}
+.screen>.panel{min-height:55vh}
+.chatpanel{display:flex;flex-direction:column;min-height:68vh!important}
+.chatpanel .messages{flex:1;max-height:none;min-height:38vh}
+.section-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.section-heading h1{margin:0}
+.history-list,.task-list{display:flex;flex-direction:column;gap:9px;margin-top:18px}
+.history-list .chatitem{white-space:normal;text-align:left;width:100%;padding:15px}
+.welcome{margin:auto;text-align:center;max-width:390px;padding:30px 12px}
+.welcome-mark{width:58px;height:58px;border-radius:20px;margin:0 auto 18px;display:grid;place-items:center;background:linear-gradient(145deg,#9bd8c4,#477c82);color:#102019;font-size:30px}
+.welcome h1{font-size:25px}
+.welcome p{margin:0 auto 20px}
+.task-list>.chatitem{width:100%}
+@media(max-width:380px){.navbtn{font-size:12px;padding:10px 2px}.mainnav{gap:3px}}
+
 </style>
 </head>
 <body><div class="wrap">
@@ -27,18 +47,20 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 <div class="actions"><button id="signin">Iniciar sesión</button><button id="signup" class="secondary">Crear mi cuenta</button><button id="reset" class="secondary">Recuperar contraseña</button></div><div id="loginError" class="error"></div>
 <div class="note">No compartas tu contraseña con nadie. Si no la recordás, usá “Recuperar contraseña”.</div></section>
 <section id="app" class="hidden">
-<div class="panel"><div class="chathead"><div><strong>Conversaciones</strong><p>Guardadas en tu cuenta.</p></div><button id="newChat">＋ Nueva</button></div><div id="chatlist" class="chatlist"></div></div>
-<div class="panel"><div class="chathead"><div><strong>Mis tareas</strong><p>Objetivos y trabajos que la IA podrá retomar.</p></div></div>
-<div class="field"><input id="taskTitle" maxlength="160" placeholder="Nueva tarea u objetivo…"></div>
-<div class="field"><input id="taskDescription" maxlength="4000" placeholder="Detalle (opcional)"></div>
-<div class="actions"><button id="addTask" class="secondary" type="button">＋ Agregar tarea</button></div>
-<div id="taskList" class="chatlist"></div>
-<div id="taskError" class="error"></div></div>
-<div class="panel"><div class="chathead"><div><strong>Memorias para revisar</strong><p>La IA propondrá recuerdos; vos decidís cuáles guardar.</p></div></div>
-<div id="memoryList"></div><div id="memoryError" class="error"></div></div>
-<div class="panel"><div class="chathead"><div><strong id="chatTitle">Tu conversación</strong><p id="chatSubtitle">Tus mensajes quedan guardados.</p></div></div>
-<div id="messages" class="messages"><div class="bubble assistant"><small>IA PERSONAL</small>La conexión de tu espacio está lista. Todavía falta conectar el modelo de inteligencia artificial; por ahora podemos comprobar el guardado y la recuperación de mensajes.</div></div>
+<nav class="mainnav" aria-label="Secciones">
+<button class="navbtn active" data-screen="chat">Chat</button>
+<button class="navbtn" data-screen="history">Historial</button>
+<button class="navbtn" data-screen="tasks">Tareas</button>
+<button class="navbtn" data-screen="memories">Memorias</button>
+</nav>
+<section id="screen-chat" class="screen">
+<div class="panel chatpanel"><div class="chathead"><div><strong id="chatTitle">Tu asistente</strong><p id="chatSubtitle">Tu espacio privado, siempre a mano.</p></div><button id="newChat">＋ Nuevo</button></div>
+<div id="messages" class="messages"><div class="welcome"><div class="welcome-mark">✦</div><h1>¿En qué trabajamos?</h1><p>Escribime lo que necesitás. Podemos conversar, organizar ideas y crear tareas para retomarlas después.</p><button id="welcomeNew" class="secondary">Iniciar una conversación</button></div></div>
 <div class="actions"><button id="speakToggle" class="secondary" type="button" aria-pressed="true">🔊 Leer respuestas: sí</button></div><div class="composer"><textarea id="message" rows="1" placeholder="Escribí un mensaje…"></textarea><button id="mic" class="secondary" title="Dictar">🎙</button><button id="send" title="Enviar">➤</button></div><div id="chatError" class="error"></div></div>
+</section>
+<section id="screen-history" class="screen hidden"><div class="panel"><div class="section-heading"><div><h1>Tu historial</h1><p>Todas tus conversaciones, guardadas en privado.</p></div><button id="historyNew">＋ Nueva</button></div><div id="chatlist" class="history-list"></div></div></section>
+<section id="screen-tasks" class="screen hidden"><div class="panel"><h1>Mis tareas</h1><p>Objetivos y trabajos que la IA podrá retomar.</p><div class="field"><input id="taskTitle" maxlength="160" placeholder="Nueva tarea u objetivo…"></div><div class="field"><textarea id="taskDescription" maxlength="4000" rows="3" placeholder="Detalle (opcional)"></textarea></div><div class="actions"><button id="addTask" type="button">＋ Agregar tarea</button></div><div id="taskList" class="task-list"></div><div id="taskError" class="error"></div></div></section>
+<section id="screen-memories" class="screen hidden"><div class="panel"><h1>Memorias</h1><p>La IA propondrá recuerdos importantes. Vos decidís cuáles conservar.</p><div id="memoryList"></div><div id="memoryError" class="error"></div></div></section>
 </section>
 </main><div class="status">IA Personal · Motor Groq gratuito · Conversaciones privadas</div></div>
 <script type="module">
@@ -58,7 +80,7 @@ async function api(path,method='GET',body){
 }
 function renderConversations(){
  $('chatlist').replaceChildren();
- conversations.forEach(c=>{const b=document.createElement('button');b.className='chatitem'+(current===c.id?' active':'');b.textContent=c.title||'Nueva conversación';b.onclick=()=>openConversation(c.id);$('chatlist').append(b)});
+ conversations.forEach(c=>{const b=document.createElement('button');b.className='chatitem'+(current===c.id?' active':'');b.textContent=(c.title||'Nueva conversación')+'  ›';b.onclick=()=>{openConversation(c.id);showScreen('chat')};$('chatlist').append(b)});
 }
 function addBubble(role,content){
  const d=document.createElement('div');d.className='bubble '+(role==='user'?'user':'assistant');
@@ -67,7 +89,7 @@ function addBubble(role,content){
 async function loadConversations(){
  const data=await api('/conversations');conversations=data.conversations||[];
  if(!conversations.length){const made=await api('/conversations','POST',{title:'Primera conversación'});if(made.conversation)conversations=[made.conversation]}
- current=conversations[0]?.id||null;renderConversations();if(current)await openConversation(current);await loadTasks();await loadMemoryProposals();
+ current=conversations[0]?.id||null;renderConversations();if(current)await openConversation(current);else $('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>¿En qué trabajamos?</h1><p>Iniciá una conversación cuando quieras.</p></div>';showScreen('chat');await loadTasks();await loadMemoryProposals();
 }
 async function loadTasks(){
  try{const d=await api('/tasks');const list=$('taskList');list.replaceChildren();
@@ -92,14 +114,17 @@ async function loadMemoryProposals(){
 }
 async function openConversation(id){
  err('chatError','');current=id;renderConversations();const c=conversations.find(x=>x.id===id);$('chatTitle').textContent=c?.title||'Conversación';$('messages').replaceChildren();
- try{const data=await api('/conversations/'+id+'/messages');(data.messages||[]).forEach(m=>addBubble(m.role,m.content));if(!(data.messages||[]).length)addBubble('assistant','Conversación lista. Escribí o dictá un mensaje y te respondo con el motor de IA.')}
+ try{const data=await api('/conversations/'+id+'/messages');(data.messages||[]).forEach(m=>addBubble(m.role,m.content));if(!(data.messages||[]).length){const w=document.createElement('div');w.className='welcome';w.innerHTML='<div class="welcome-mark">✦</div><h1>Empecemos</h1><p>Escribí tu primer mensaje abajo.</p>'; $('messages').append(w)}}
  catch(e){err('chatError',e.message)}
 }
 $('signin').onclick=async()=>{err('loginError','');$('signin').disabled=true;try{const {error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;showApp(true);await loadConversations()}catch(e){err('loginError',e.message)}finally{$('signin').disabled=false}};
 $('signup').onclick=async()=>{err('loginError','');const email=$('email').value.trim(),password=$('password').value;if(!email||!password){err('loginError','Ingresá tu correo y elegí una contraseña.');return}if(password.length<8){err('loginError','La contraseña debe tener al menos 8 caracteres.');return}$('signup').disabled=true;try{const {data,error}=await sb.auth.signUp({email,password});if(error)throw error;if(data.session){showApp(true);await loadConversations()}else{err('loginError','Cuenta solicitada. Revisá tu correo y confirmá el registro antes de iniciar sesión. También revisá Spam.')}}catch(e){err('loginError',e.message)}finally{$('signup').disabled=false}};
 $('reset').onclick=async()=>{err('loginError','');const email=$('email').value.trim();if(!email){err('loginError','Ingresá tu correo primero.');return}const {error}=await sb.auth.resetPasswordForEmail(email);err('loginError',error?error.message:'Si la cuenta existe, Supabase enviará un correo con los pasos para recuperar el acceso. Revisá también Spam.')};
 $('logout').onclick=async()=>{await sb.auth.signOut();showApp(false);$('password').value=''};
-$('newChat').onclick=async()=>{err('chatError','');try{const d=await api('/conversations','POST',{title:'Nueva conversación'});if(d.conversation){conversations.unshift(d.conversation);await openConversation(d.conversation.id)}}catch(e){err('chatError',e.message)}};
+async function createNewChat(){err('chatError','');try{const d=await api('/conversations','POST',{title:'Nueva conversación'});if(d.conversation){conversations.unshift(d.conversation);renderConversations();await openConversation(d.conversation.id);showScreen('chat')}}catch(e){err('chatError',e.message)}}
+$('newChat').onclick=createNewChat;$('historyNew').onclick=createNewChat;$('welcomeNew').onclick=createNewChat;
+function showScreen(name){document.querySelectorAll('.screen').forEach(s=>s.classList.add('hidden'));$('screen-'+name).classList.remove('hidden');document.querySelectorAll('.navbtn').forEach(b=>b.classList.toggle('active',b.dataset.screen===name));}
+document.querySelectorAll('.navbtn').forEach(b=>b.addEventListener('click',()=>showScreen(b.dataset.screen)));
 $('send').onclick=async()=>{const content=$('message').value.trim();if(!content)return;if(!current){err('chatError','Creá una conversación primero.');return}$('send').disabled=true;err('chatError','');$('message').value='';addBubble('user',content);try{await api('/conversations/'+current+'/messages','POST',{content});const result=await api('/conversations/'+current+'/chat','POST',{});addBubble('assistant',result.reply);if(readAloud&&'speechSynthesis'in window){speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(result.reply);utterance.lang='es-AR';speechSynthesis.speak(utterance)}}catch(e){err('chatError',e.message)}finally{$('send').disabled=false}};
 let readAloud=true;$('speakToggle').onclick=()=>{readAloud=!readAloud;$('speakToggle').textContent='🔊 Leer respuestas: '+(readAloud?'sí':'no');$('speakToggle').setAttribute('aria-pressed',String(readAloud));if(!readAloud&&'speechSynthesis'in window)speechSynthesis.cancel()};
 $('message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('send').click()}});
