@@ -1,0 +1,10 @@
+{
+  "name": "IA Personal Propia",
+  "short_name": "IA Personal",
+  "description": "Asistente personal privado",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#101827",
+  "lang": "es-AR"
+}
