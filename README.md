@@ -27,3 +27,6 @@ Abrir la URL de la aplicación en Chrome y elegir **Instalar** o **Agregar a pan
 
 ## Seguridad
 Las claves privadas permanecen en el servidor. Nunca incluir claves de proveedores en archivos públicos, JavaScript del navegador o capturas. Las conversaciones requieren autenticación y se guardan en el proyecto privado de Supabase.
+
+## Autonomía y trabajo continuo
+La arquitectura y el estado real del trabajador autónomo están documentados en [docs/AUTONOMIA-Y-TRABAJO-CONTINUO.md](docs/AUTONOMIA-Y-TRABAJO-CONTINUO.md). El trabajo programado en la nube todavía no está activado; se habilitará después de probar el motor y configurar la autorización segura.
