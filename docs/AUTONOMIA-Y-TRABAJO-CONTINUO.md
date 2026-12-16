@@ -7,9 +7,11 @@ IA Personal Propia debe funcionar como asistente privado del propietario, no com
 - Proyecto Supabase existente: `IA Personal Propia`, región `sa-east-1`, estado `ACTIVE_HEALTHY`, organización en plan Free.
 - Base de datos aproximada: 11 MB; seis tablas privadas; sin buckets de Storage.
 - Ya existen tablas privadas para `memories`, `memory_proposals`, `tasks`, `task_events`, `conversations` y `conversation_messages`.
-- Ya existe la API autenticada `ia-personal-api`, con conversación, historial y llamada a Groq.
-- La PWA `ia-personal-web` está desplegada en versión 5. Se corrigió un error de sintaxis JavaScript que impedía ejecutar el módulo de la pantalla.
+- Se añadieron funciones RPC autenticadas para listar/crear tareas, cambiar su estado y aprobar/rechazar propuestas de memoria.
+- La API autenticada `ia-personal-api` está desplegada y preparada para Groq. Se corrigió el enrutamiento de endpoints y se añadieron operaciones autenticadas para tareas y revisión de propuestas de memoria.
+- La interfaz `ia-personal-web` está desplegada en versión 8. Se corrigió un error de sintaxis JavaScript, se añadió el alta de cuenta por correo y una pantalla básica para crear/terminar tareas y revisar propuestas de memoria.
 - La clave privada `GROQ_API_KEY` todavía debe cargarse en Supabase. Sin ella no hay respuestas reales del modelo.
+- La cuenta de propietario todavía debe registrarse desde la pantalla de la aplicación; el recuento de usuarios era cero al revisar.
 - Las extensiones `pg_cron` y `pg_net` todavía no están habilitadas. Por lo tanto, el trabajador automático periódico aún no está activo.
 - No se ha habilitado facturación ni un proveedor pago.
 
@@ -33,10 +35,11 @@ El teléfono no necesita permanecer encendido. El trabajo periódico puede ejecu
 ## Próximas etapas
 1. El propietario crea una clave gratuita de Groq y la carga directamente como secreto `GROQ_API_KEY` en Supabase; nunca compartirla por chat ni guardarla en GitHub.
 2. Probar inicio de sesión, envío de mensaje, respuesta real y persistencia del historial.
-3. Revisar y completar las operaciones autenticadas de tareas y memoria.
-4. Habilitar `pg_cron` y `pg_net` solo cuando el trabajador esté probado y exista una forma segura de autorizar sus llamadas.
-5. Desplegar el trabajador con límites de pasos, reintentos, registro de eventos y pausa de emergencia.
-6. Añadir panel de actividad, permisos del propietario y controles de consumo.
+3. Probar la creación y finalización de tareas y el circuito de revisión de memoria con la cuenta del propietario.
+4. Diseñar y desplegar el trabajador autónomo con límites por paso, bloqueo de tareas, reintentos, registro de eventos y pausa de emergencia.
+5. Habilitar `pg_cron` y `pg_net` solo cuando el trabajador esté probado y exista una forma segura de autorizar sus llamadas.
+6. Desplegar el trabajador con límites de pasos, reintentos, registro de eventos y pausa de emergencia.
+7. Añadir panel de actividad, permisos del propietario y controles de consumo.
 
 ## Restricción de costos
 Mantener Supabase en el plan gratuito y Groq en su nivel gratuito mientras sea viable. No habilitar pagos, facturación ni servicios de pago sin decisión expresa del propietario. Las cuotas gratuitas pueden cambiar y no garantizan disponibilidad ilimitada.
