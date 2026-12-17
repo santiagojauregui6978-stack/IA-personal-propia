@@ -379,3 +379,14 @@ Los avisos restantes del asesor de seguridad siguen siendo: pg_net instalado en 
 - Los nombres de rutas dinámicas se validaron contra las expresiones de enrutamiento del servidor, no solo por coincidencia literal.
 - Límite de esta revisión: no se pudo ejecutar una navegación HTTP verificable contra la URL pública desde las herramientas disponibles en esta sesión. Los logs consultados muestran accesos anteriores a la versión 11, no una prueba de navegador de la versión 12. Por eso no se declara comprobado el renderizado, la carga de módulos externos, el manifest ni el service worker en un navegador real.
 - Próxima prueba: abrir la PWA con la sesión del propietario, verificar inicio, conversaciones, proyectos, tareas, memorias y voz; después prueba física controlada en Motorola. No pedir contraseñas ni códigos al asistente.
+
+## Revisión de aislamiento de cuentas y permisos — 2026-12-17
+
+- Se inspeccionó el catálogo real de PostgreSQL para todas las tablas de los esquemas `public` y `private`.
+- Las tablas de datos de usuario (`conversations`, `conversation_messages`, `memories`, `memory_proposals`, `projects`, `project_memory_entries`, `project_events`, `tasks` y `task_events`) tienen RLS habilitado. Sus políticas para `authenticated` comparan `owner_id` con `auth.uid()`; las operaciones no permitidas por política quedan denegadas.
+- Las tablas de emparejamiento y control del teléfono (`paired_devices`, `device_pairing_sessions`, `device_commands`, `device_request_nonces` y `device_enroll_rate_limits`) tienen RLS habilitado y no tienen políticas para acceso directo. Tampoco conceden privilegios de tabla a `anon` ni a `authenticated`; las funciones de backend operan con el rol de servicio cuando corresponde.
+- `chat_rate_limits` tiene RLS habilitado, sin políticas y sin privilegios directos para `anon` ni `authenticated`; el acceso está limitado a `service_role`.
+- El rol `anon` no tiene permiso USAGE sobre el esquema `private`. `authenticated` sí tiene USAGE, pero las tablas sensibles siguen protegidas por sus políticas RLS y privilegios específicos.
+- Resultado: la revisión de permisos respalda el aislamiento por propietario de las tablas de datos y la denegación de acceso directo a las tablas de control del teléfono. Esto no sustituye una prueba autenticada con dos cuentas independientes ni una prueba HTTP real.
+- El formulario de registro público sigue presente en la interfaz. No se cambió el ajuste de registro de Supabase Auth ni se aplicó una lista de permitidos: la integración disponible no ofrece una operación segura para modificar esa configuración y no se debe arriesgar el acceso del propietario. Queda pendiente decidir el cierre del registro después de verificar el acceso principal.
+- No se consultaron ni divulgaron correos, contraseñas, tokens ni datos personales de cuentas. No se modificaron tablas, políticas, permisos ni ajustes de autenticación en esta revisión.
