@@ -66,6 +66,14 @@ No se implementa servicio de accesibilidad ni control oculto de otras aplicacion
 - La ejecución local vuelve a validar tipo y contenido exacto del payload y solo usa destinos Android enumerados. No acepta comandos, URLs ni componentes arbitrarios.
 - Revisión estática sin defectos críticos detectados en el flujo examinado. No sustituye pruebas reales de red, expiración ni dispositivo físico.
 
+## Ajuste posterior de seguridad — 2026-12-17
+
+- Commit de código: `8d9cfb554be742a2dc3c48955986f24437aec4f5`.
+- Si una orden recibida tiene un tipo o payload fuera de la lista permitida, Android la bloquea y ahora también informa el rechazo al servidor usando el ID y lease válidos. Esto libera la concesión y evita que una orden inválida reaparezca repetidamente.
+- Si los identificadores de la orden o del lease no tienen formato válido, la app no intenta enviar una actualización ni ejecutar nada.
+- Esta modificación de Kotlin todavía necesita una compilación nueva de GitHub Actions. La compilación exitosa documentada arriba corresponde al commit anterior y no certifica este ajuste.
+- No se generó ni instaló ninguna orden real y no se probó en el Motorola.
+
 ## Próximos pasos
 
 1. Realizar pruebas controladas de vínculo y verificación desde el Motorola cuando el usuario esté disponible.
