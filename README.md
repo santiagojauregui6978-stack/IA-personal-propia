@@ -224,3 +224,20 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Reutiliza el índice único parcial de `project_events(owner_id,project_id,client_request_id)` creado en la migración anterior. Permisos: `anon` sin EXECUTE; `authenticated` y `service_role` habilitados.
 - Migración `20261217235500_idempotent_project_memory_verification.sql`, aplicada y guardada en GitHub (commit `7b5c77078311f05c49125dc876dd06be26ddd1d8`). API v33 activa, `verify_jwt=true`, SHA-256 `894c68bdfe8669bbe69510ab853ba56f0347f115efa56a59a8905f259512400f`, commit `1e83acf519bdf30db836af320721e3ab9e949685`. PWA v29 activa, SHA-256 `8adfe9bd1c3efcc882d3f47a00d80a2780d6641918f62fec097f844c0cd41974`, commit `270e93780e783851f1552cb55130719ce8c6512e`; el botón usa `createOnce`.
 - Prueba transaccional con rollback: doble confirmación con la misma clave produjo un solo evento; cambiar el estado con la misma clave fue rechazado; no quedaron datos de prueba. Fuentes activas API/PWA comparadas con GitHub y coinciden.
+
+
+
+## Recuperación segura de vínculo Android — 17-12-2026
+- PWA v30 activa: si falla la creación del código temporal con resultado ambiguo (corte de red o error 5xx), la pantalla no reintenta ni muestra un error genérico. Avisa que no se puede saber si el servidor ya generó el secreto, recomienda esperar los 5 minutos de vigencia y recién después generar otro.
+- El código es de un solo uso y el servidor conserva solo su hash; por eso no es posible recuperar el valor original tras perder la respuesta.
+- Commit PWA: `d3b5e0b8f86d349b4f107382cb561c55d5c695f6`. SHA-256 activo: `7e97a336f978535a7c5e3b28e62690477abaa48e94153d1a6c9c2a7f8f06e778`. Código activo comparado con GitHub y coincide.
+
+
+## Reintentos seguros de acciones desde el chat — 17-12-2026
+- API v34 activa: las acciones del chat ahora toman como clave idempotente el UUID del último mensaje del usuario. Así, si se pierde la respuesta y el chat se reintenta, no se duplica la creación de una tarea, la actualización del plan ni la orden pendiente para Android.
+- La creación de tareas usa `ia_personal_create_project_task_idempotent`; la actualización del plan usa la sobrecarga con `p_request_id`; la orden Android reutiliza el mismo ID como clave de idempotencia.
+- Las acciones fallan de forma segura si no se puede identificar el mensaje que las originó; no se genera una clave aleatoria nueva para cada reintento.
+- Se corrigió además el cambio de estado de tareas: ahora se envía `p_expected_status` con el estado leído del proyecto. La RPC exige ese estado esperado y evita sobrescribir cambios concurrentes; si ya alcanzó el estado pedido, devuelve el estado sin duplicar eventos.
+- Verificación de permisos y firmas en base: las RPC idempotentes permiten `authenticated` y `service_role`, no `anon`; la función de estado es `SECURITY INVOKER`.
+- Commit API: `1c7e40fcf141d7f69d7cb679dc8510a19659f61f`. API v34 activa, `verify_jwt=true`, SHA-256 `2bf4df8f10b88706926544b5f5d824fb9e297c720efc2df9b634fc4a49394f1b`. Código activo comparado con GitHub y coincide.
+- Pendiente: prueba real del flujo autenticado de chat y de la autorización local en el Motorola; no se generó ningún código ni se envió una orden al teléfono durante esta revisión.
