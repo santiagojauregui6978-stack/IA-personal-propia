@@ -260,3 +260,18 @@ Se revisó el flujo completo disponible en el código fuente y las funciones des
 
 ### Resultado de esta revisión
 No se detectó una ruta que permita al chat marcar una orden como ejecutada sin pasar por la confirmación local y el inicio de la actividad en el cliente oficial. No se modificaron datos, funciones, permisos, APK ni órdenes reales durante esta revisión. La siguiente etapa será cerrar la revisión de interfaz/estado visible y, cuando corresponda, hacer una prueba física controlada con el usuario presente.
+
+
+## Consulta manual del estado de órdenes — 2026-12-17
+
+Se agregó una consulta autenticada para que la interfaz web pueda conocer el estado de una orden ya enviada, sin sondeo automático.
+
+- Nueva RPC `public.ia_personal_get_device_command_status(uuid,uuid)`: devuelve únicamente el estado y los datos de resultado de una orden que pertenezca al propietario autenticado (el endpoint deriva el propietario del JWT). No devuelve payload, lease ni secretos.
+- La RPC usa `SECURITY INVOKER`, `search_path = ''`; ejecución denegada a `anon` y `authenticated`, permitida solo a `service_role`.
+- Migración aplicada: `20261217170000_add_owner_scoped_device_command_status.sql`, también guardada en GitHub `main`.
+- `ia-device-command-admin` versión 4 ACTIVE, `verify_jwt=true`: POST crea órdenes; GET `/commands/{id}` consulta el estado con sesión autenticada. CORS permite GET, POST y OPTIONS.
+- La interfaz muestra un botón «Consultar estado» después de encolar. La consulta ocurre únicamente al tocarlo; no hay polling ni tareas en segundo plano.
+- Estados traducidos: pendiente, esperando autorización, autorizada, en ejecución, completada, rechazada, fallida, cancelada o vencida. La expiración se presenta como estado efectivo si una orden no terminal ya superó su vencimiento.
+- «Completada» se describe con precisión: Android aceptó iniciar la pantalla solicitada; no certifica que una operación interna de esa aplicación haya terminado.
+
+Verificación: permisos de la RPC comprobados (`anon=false`, `authenticated=false`, `service_role=true`), `SECURITY INVOKER` confirmado y `search_path` vacío. No se consultaron órdenes reales ni se generaron órdenes de prueba. La interfaz aún requiere prueba en navegador y Motorola.
