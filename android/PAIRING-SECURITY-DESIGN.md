@@ -108,6 +108,22 @@ Mantener separadas las rutas administrativas autenticadas y el intercambio inici
 
 El código de 32 bytes tiene alta entropía y dura solo 5 minutos. Las dos funciones están desplegadas, pero todavía no se probó una emisión real con sesión autenticada ni un intercambio desde Android; no se emitieron códigos ni se vinculó ningún dispositivo. El endpoint de inscripción debe limitar el tamaño del cuerpo, responder con errores genéricos, no registrar códigos ni claves, y aplicar controles antiabuso. La ausencia de JWT en ese endpoint se compensa exclusivamente con el desafío de un solo uso y su consumo atómico; no habilita órdenes remotas.
 
+
+## Cliente Android — implementación inicial
+
+Se incorporó a `MainActivity.kt`:
+- Generación de clave ECDSA P-256 con alias local `ia_personal_device_signing_v1` en Android Keystore.
+- La clave privada no se exporta ni se envía; el cliente transmite solo `PublicKey.encoded` (SPKI).
+- Pantalla para pegar el código temporal generado por la web.
+- Intercambio HTTPS con `ia-device-enroll`, incluyendo únicamente la clave publicable del proyecto y el cuerpo de inscripción.
+- Almacena localmente el `device_id` devuelto; nunca guarda el código de emparejamiento.
+- No exige autenticación biométrica ni permisos de Accessibility. Se añadió solo el permiso normal `INTERNET`, con tráfico HTTP sin cifrar deshabilitado.
+- No interpreta comandos remotos ni ejecuta órdenes recibidas.
+
+La web tiene una pantalla Teléfono para emitir el código, copiarlo, listar dispositivos y revocar un dispositivo. El código se muestra solo en la sesión actual del navegador.
+
+Estado de validación: los cambios están guardados; la compilación Android del commit `014a3cc94678faf9f84fff1b638c30ec1d670593` sigue en curso (run `50023146346`). La publicación web más reciente también está pendiente. Todavía no se instaló ni probó en el Motorola y no se ha realizado un emparejamiento real.
+
 ## Estado verificado al iniciar este diseño
 
 - Rama Android aislada: android-companion-foundation.
