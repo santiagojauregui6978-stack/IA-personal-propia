@@ -25,12 +25,29 @@ El diseño requiere:
 - Ninguna contraseña, OTP, PIN, patrón, huella o rostro compartido con la IA.
 - Ninguna clave service-role, Groq o secreto de backend dentro del APK o del frontend.
 
+## Base de datos — 2026-12-17
+
+Se aplicó la migración aditiva `add_secure_device_pairing_tables` al proyecto Supabase:
+- `private.device_pairing_sessions`: desafíos temporales; guarda solo hash SHA-256 del código, vencimiento y marca de consumo.
+- `private.paired_devices`: clave pública ECDSA P-256, huella de clave, etiqueta, estado y revocación.
+- `private.device_request_nonces`: hashes de nonces únicos asociados al dispositivo para bloquear repeticiones.
+- Las tres tablas tienen RLS activado.
+- No hay permisos SELECT para `anon` ni `authenticated`; el acceso de backend se limita a `service_role`.
+- Se verificaron índices, restricciones de longitud/formato y relación compuesta dispositivo-propietario.
+- No se crearon funciones SECURITY DEFINER ni endpoints remotos en esta etapa.
+
+Verificación posterior a la migración:
+- RLS habilitado en las tres tablas.
+- SELECT denegado a `anon` y `authenticated`.
+- SELECT permitido a `service_role`.
+- Supabase Security Advisor no reportó problemas nuevos en estas tablas. Sí mostró dos avisos preexistentes del proyecto: protección contra contraseñas filtradas desactivada y extensión `pg_net` instalada en `public`; quedan fuera de esta migración y no se modificaron.
+
 ## Próximos pasos
 
-1. Revisar el contrato de API y el modelo de amenazas.
-2. Crear las tablas privadas y operaciones atómicas de emparejamiento y revocación con RLS.
-3. Implementar el código temporal desde la web autenticada.
-4. Implementar claves Android Keystore y firma de solicitudes.
+1. Definir y revisar el contrato de API y el modelo de amenazas.
+2. Implementar la emisión del código temporal desde la web autenticada y su consumo atómico desde el Android.
+3. Implementar claves Android Keystore y firma de solicitudes.
+4. Implementar revocación y validación de nonces en backend.
 5. Probar el flujo completo con una sesión real y el Motorola antes de habilitar órdenes remotas.
 
 ## Límites operativos
@@ -41,5 +58,6 @@ No habilitar el trabajador cron, facturación ni servicios pagos como parte de e
 
 - Android build del commit 46dd2a729f0e8cb4308d713d1b7447c80e2047b4: success.
 - Android build de los dos commits previos de endurecimiento: success.
+- Android build del commit c6d53401323636d98f9dc9c59ee34d73b7e9d2ef: success (run 50018516932).
 - Publicación de GitHub Pages del commit 969ff202f1850f5a540f35a88d1d9a7bc03099c6: success.
 - Estos resultados verifican compilación y publicación, no instalación ni prueba física en el teléfono.
