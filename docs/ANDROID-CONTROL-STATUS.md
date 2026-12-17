@@ -45,7 +45,7 @@ Verificación posterior a la migración:
 ## Edge Functions de emparejamiento — 2026-12-17
 
 Se desplegaron y versionaron dos funciones independientes:
-- `ia-device-pairing-admin` v2, `verify_jwt=true`: valida la sesión del propietario; usa RPC privadas para emitir un código aleatorio de 32 bytes con vencimiento de 5 minutos, listar hasta 50 dispositivos y revocar un dispositivo propio. El código se devuelve una sola vez y en la base solo queda su hash.
+- `ia-device-pairing-admin` v2, `verify_jwt=true`: valida la sesión del propietario; usa RPC `SECURITY INVOKER` con permisos solo de `service_role` para emitir un código aleatorio de 32 bytes con vencimiento de 5 minutos, listar hasta 50 dispositivos y revocar un dispositivo propio. El código se devuelve una sola vez y en la base solo queda su hash.
 - `ia-device-enroll` v1, `verify_jwt=false`: endpoint público mínimo para el primer vínculo; valida tamaño/formato del código y la clave SPKI P-256, calcula hashes y llama a la operación SQL atómica. No acepta owner_id y devuelve solo el identificador del dispositivo.
 - Los secretos de backend se leen desde variables de entorno de Edge Functions; no están en GitHub, frontend ni APK.
 - No se emitió ningún código, no se registró ningún teléfono y no se activaron órdenes remotas. El flujo aún necesita pruebas funcionales autenticadas y conexión desde Android.
@@ -61,6 +61,15 @@ Se desplegaron y versionaron dos funciones independientes:
 - El código se pega manualmente en la app Android. No se implementó lectura QR.
 - El APK se está compilando en GitHub Actions (run 50023146346); todavía no hay un resultado final ni un nuevo artefacto confirmado.
 - La publicación de la nueva pantalla web está pendiente de completar el workflow de GitHub Pages (run 50023324242).
+
+
+## Validación Android — 2026-12-17
+
+- La compilación Android del commit `aeaed5981c9e9493e256dc524a03c6425c4e689e` terminó en **success** (run `50023428887`).
+- Artefacto generado: `ia-personal-android-debug`, ID `17101770462`, SHA-256 `49989cf53d3c475a43605c45cb76bfee512dbe7a973c9403a56e088ec2ab12fb`.
+- El artefacto vence el 24-12-2026. Es una compilación de prueba; no está instalada ni probada en el Motorola.
+- La compilación anterior había fallado por una propiedad Kotlin mal nombrada; se corrigió y la nueva compilación terminó correctamente.
+- La pantalla web superó validación JavaScript, build y deploy de GitHub Pages en el run `50023382530`.
 
 ## Próximos pasos
 
