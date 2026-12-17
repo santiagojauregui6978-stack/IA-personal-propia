@@ -46,14 +46,14 @@ El código de emparejamiento no es una contraseña permanente ni se reutiliza pa
 ## Separación de endpoints y secretos
 
 - Mantener ia-personal-api con verify_jwt=true para el uso normal autenticado desde la web.
-- Crear un endpoint de dispositivos separado solo cuando esté implementada la verificación criptográfica completa. Si el gateway requiere verify_jwt=false para esta ruta, el propio endpoint debe rechazar por defecto toda solicitud sin firma válida y aplicar límites de frecuencia.
+- El endpoint separado `ia-device-auth` ya está desplegado con `verify_jwt=false`; cada ruta operativa exige firma ECDSA válida, dispositivo activo, timestamp vigente y nonce único. El endpoint público de inscripción `ia-device-enroll` también usa `verify_jwt=false`, pero solo acepta un código de un solo uso y una clave pública; el límite de frecuencia y los controles antiabuso adicionales siguen pendientes.
 - El secreto service-role, si se necesita para operaciones internas, permanece únicamente en secretos de Edge Functions. Nunca se incorpora al APK, a index.html, a GitHub ni a logs.
 - No aceptar enlaces profundos con órdenes, tokens persistentes en URLs ni comandos externos sin autenticación.
 
 ## Datos que habrá que persistir
 
 En el esquema privado de Supabase, sin exposición directa por Data API:
-- device_pairing_sessions: propietario, hash del código, vencimiento, fecha de consumo, intentos y estado.
+- device_pairing_sessions: propietario, hash del código, vencimiento, fecha de consumo. No hay contador de intentos en el esquema actual.
 - paired_devices: propietario, identificador, clave pública, nombre descriptivo, versión de app, fecha de alta, último uso, revocación y estado.
 - device_request_nonces o tabla equivalente: identificador de solicitud único, dispositivo, vencimiento y fecha de consumo para impedir repetición.
 
@@ -69,15 +69,15 @@ La versión base no necesita permisos de contactos, SMS, micrófono, archivos ge
 2. Crear tablas privadas, índices, políticas y funciones atómicas de emparejamiento/revocación.
 3. Implementar emisión de código desde la web autenticada.
 4. Implementar generación/almacenamiento de claves en Android Keystore y pantalla para introducir el código.
-5. Implementar endpoint de intercambio con consumo atómico y límites de intentos.
-6. Implementar firma de solicitudes, protección contra repetición y revocación.
-7. Probar con un dispositivo real y una sesión autenticada, sin compartir credenciales.
-8. Recién después habilitar órdenes remotas de bajo riesgo; mantener confirmación para acciones externas o sensibles.
+5. Implementar el endpoint de intercambio con consumo atómico (completado); añadir y verificar controles de frecuencia/antiabuso.
+6. Implementar firma de solicitudes, protección contra repetición y revocación (completado en código y backend).
+7. Probar con un dispositivo real y una sesión autenticada, sin compartir credenciales (pendiente).
+8. Mantener las órdenes remotas de bajo riesgo con confirmación local; ampliar capacidades solo después de pruebas y revisión específicas.
 
 
 ## Implementación de base de datos — 2026-12-17
 
-Estado: estructura aplicada y verificada en Supabase; todavía no hay endpoints ni emparejamiento funcional.
+Estado: estructura aplicada y verificada en Supabase. Los endpoints y el cliente están implementados; el emparejamiento real todavía no fue probado.
 
 Migraciones aplicadas y guardadas en `supabase/migrations/` de la rama `main`:
 - `20261217093829_add_secure_device_pairing_tables.sql`
