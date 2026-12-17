@@ -90,6 +90,9 @@ Deno.serve(async (req: Request) => {
     const preflight = response(200, { ok: true }, origin);
     return new Response(null, { status: 204, headers: preflight.headers });
   }
+  if (req.method !== "POST") {
+    return response(405, { error: "method_not_allowed" }, origin);
+  }
   if (req.method !== "POST") return response(405, { error: "method_not_allowed" }, origin);
 
   const url = Deno.env.get("SUPABASE_URL");
