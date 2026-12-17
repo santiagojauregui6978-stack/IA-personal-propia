@@ -37,14 +37,26 @@ No se implementa servicio de accesibilidad ni control oculto de otras aplicacion
 
 ## Estado de integración
 
-- La cola privada y sus RPC están creadas en Supabase.
-- `ia-device-auth` v5 verifica firmas y ofrece rutas firmadas para consultar y actualizar órdenes.
-- `ia-device-command-admin` v2 acepta solicitudes de órdenes solo con JWT de usuario válido.
-- `ia-device-enroll` v1 recibe el código de un solo uso y registra la clave pública del teléfono.
-- `ia-device-pairing-admin` v2 permite crear códigos, listar dispositivos y revocarlos desde la web autenticada.
-- La app Android consulta manualmente órdenes, solicita confirmación local y registra el resultado.
+- La cola privada y sus RPC están protegidas por autenticación de dispositivo, firma ECDSA y permisos de servicio restringidos.
+- `ia-device-auth` v6 exige POST en las rutas firmadas y valida firma, timestamp y nonce.
+- `ia-device-enroll` v4 limita la lectura del cuerpo a 8 KB y aplica protección antiabuso por origen.
+- La administración de órdenes requiere JWT de usuario válido; la consulta de órdenes desde el Motorola es firmada por el dispositivo.
+- La app Android consulta manualmente órdenes, presenta confirmación local y registra el resultado.
 - La integración de extremo a extremo todavía no se probó con un teléfono físico; no se creó ninguna orden real.
 
-## Estado de compilación
+## Estado de compilación — 2026-12-17
 
-La versión con los textos de estado corregidos compiló correctamente en GitHub Actions (run `50028007798`, job `build-debug` exitoso). Artefacto `ia-personal-android-debug`, ID `17103381305`, SHA-256 `c5a674a5c5152bf762eec9dca2a93ec4e347eb20bd542ad1ca6075b3768cc215`, disponible hasta el 24-12-2026. La compilación no sustituye la prueba real en el Motorola. No se instaló todavía.
+- Rama: `android-companion-foundation`.
+- Commit compilado: `3c03b8987518ed8a000a6ba2a462bb7786a0224d`.
+- GitHub Actions run `50050610997`, ejecución 41: **success**.
+- Los pasos de Java 17, Gradle 8.9, compilación `:app:assembleDebug` y publicación del artefacto finalizaron correctamente.
+- Artefacto `ia-personal-android-debug`, ID `17116116256`, digest SHA-256 del ZIP: `bd33364d6e08111d7427b3e724cfa7f1ba51f34b855c390273b57abadde4cd8f`.
+- Disponible hasta el 24-12-2026.
+- La compilación no sustituye la prueba real en el Motorola. No se instaló todavía.
+
+## Próximos pasos
+
+1. Revisar de forma estática el flujo de expiración y errores del cliente.
+2. Confirmar que la compilación final corresponde al código revisado.
+3. Cuando el usuario esté disponible, realizar una prueba controlada de vínculo y de una orden inocua, con confirmación visible.
+4. No habilitar servicios de fondo, accesibilidad ni permisos especiales sin diseño y consentimiento explícitos.
