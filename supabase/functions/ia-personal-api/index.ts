@@ -184,10 +184,15 @@ Deno.serve(async (req: Request) => {
     const projectMemoryVerify = path.match(new RegExp("^/projects/([0-9a-f-]{36})/memory/([0-9a-f-]{36})/verify$", "i"));
     if (projectMemoryVerify && req.method === "POST") {
       const body = await req.json().catch(() => ({}));
-      const { data, error } = await supabase.rpc("ia_personal_set_project_memory_verification", {
+      const verifyArgs: Record<string, unknown> = {
         p_memory_id: projectMemoryVerify[2],
         p_verification_status: typeof body.verification_status === "string" ? body.verification_status : "confirmed",
-      });
+      };
+      if (body.request_id !== undefined) {
+        if (!validUuid(body.request_id)) return reply(400, { error: "invalid_request_id", message: "La clave de solicitud no es válida." });
+        verifyArgs.p_request_id = body.request_id;
+      }
+      const { data, error } = await supabase.rpc("ia_personal_set_project_memory_verification", verifyArgs);
       if (error) return reply(400, { error: "request_failed", detail: error.message });
       return reply(200, { memory: data?.[0] ?? null });
     }
