@@ -416,3 +416,12 @@ Los avisos restantes del asesor de seguridad siguen siendo: pg_net instalado en 
 - La misma interfaz fue incorporada a `supabase/functions/ia-personal-web/index.ts` (commit `87cdd7f0df988bc0ef49df70d508f4b1f910ec11`) y desplegada como Edge Function `ia-personal-web` versión 14 ACTIVE, `verify_jwt=false` (shell público; datos privados siguen protegidos por API autenticada).
 - Se recuperó el despliegue y se comprobó que la fuente coincide byte por byte con GitHub. El HTML desplegado contiene el botón de prueba, la opción de detener y la corrección anterior de puntuación; no contiene secretos de servidor.
 - Pendiente: escuchar la prueba en un navegador real del Motorola y elegir la voz que resulte agradable. No se puede evaluar la calidad auditiva desde una revisión estática.
+
+## Permisos de la función interna de actualización — 2026-12-17
+
+- Una auditoría de privilegios detectó que la función auxiliar `private.set_updated_at()` heredaba EXECUTE de PUBLIC. Está asociada únicamente a los disparadores de actualización de `private.memories` y `private.tasks`.
+- Se agregó la migración `20261217230000_restrict_private_trigger_function_execute.sql` (commit `d46d97167be9c24db5930524ae20759eb7b123f6`).
+- Se revocó EXECUTE de PUBLIC, `anon` y `authenticated`; se concedió explícitamente a `service_role`. El propietario postgres conserva su privilegio implícito.
+- Verificación posterior: `anon_execute=false`, `authenticated_execute=false`, `service_role_execute=true`, `owner_execute=true`. Una nueva consulta confirmó que no quedan funciones del esquema `private` ejecutables por anon ni authenticated.
+- Se probó el disparador dentro de una transacción temporal bajo `service_role`: el timestamp se actualizó correctamente. La transacción se revirtió y no dejó filas ni cambios de prueba.
+- No se modificaron las políticas RLS ni los permisos de las tablas de datos.
