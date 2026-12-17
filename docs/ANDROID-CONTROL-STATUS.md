@@ -197,3 +197,18 @@ Verificación en Supabase:
 - Se mantiene la validación de hash de 32 bytes y vencimiento máximo de seis minutos (la interfaz emite códigos de cinco minutos).
 - La migración también quedó guardada en GitHub `main`.
 - No se emitieron códigos reales ni se crearon dispositivos de prueba.
+
+
+## Revisión estática adicional — 2026-12-17
+
+Se revisaron nuevamente el cliente Android, el firmador ECDSA, las Edge Functions de inscripción, administración y autenticación, el manifiesto Android y los índices/restricciones de las tablas privadas.
+
+Hallazgos confirmados:
+- Android limita las órdenes remotas a cuatro tipos enumerados y vuelve a validar cada payload antes de mostrar la confirmación. La apertura se realiza solo después de registrar los estados `approved` y `executing` en el servidor.
+- El manifiesto solo declara `INTERNET`, desactiva las copias de seguridad de la app y bloquea tráfico HTTP sin cifrar. No solicita Accessibility, SMS, contactos, micrófono ni administración del dispositivo.
+- El endpoint administrativo valida el JWT con Supabase Auth, deriva el propietario del token y devuelve el código solo a esa sesión. Las respuestas de las funciones administrativas y de autenticación incluyen `Cache-Control: no-store`.
+- El endpoint público de inscripción limita el cuerpo, valida el formato y la curva P-256, y consume el código de forma atómica. No se encontró un límite explícito de frecuencia/antiabuso en ese endpoint; debe evaluarse antes de ampliar su exposición. El código tiene 256 bits de entropía, es de un solo uso y vence a los cinco minutos.
+- La RPC de registro de nonce elimina nonces vencidos del dispositivo antes de insertar uno nuevo. La tabla de sesiones de emparejamiento conserva registros consumidos/vencidos hasta que exista una política de limpieza; no se activará cron para resolverlo en esta etapa.
+- Los índices y restricciones revisados cubren unicidad de códigos, huellas de dispositivos, nonces e idempotencia de órdenes, además de la búsqueda de órdenes pendientes.
+
+No se ejecutaron códigos de vínculo, no se crearon dispositivos u órdenes de prueba y no se modificaron permisos del teléfono. La revisión estática no sustituye la prueba real de extremo a extremo en el Motorola Edge 60 Fusion.
