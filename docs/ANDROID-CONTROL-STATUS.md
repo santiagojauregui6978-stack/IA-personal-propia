@@ -72,6 +72,7 @@ Se desplegaron y versionaron dos funciones independientes:
 - La app Android ahora genera una clave ECDSA P-256 en Android Keystore, conserva la clave privada allí y envía solo la clave pública SPKI al endpoint de inscripción por HTTPS.
 - Se añadió únicamente el permiso normal de Internet; no se añadieron permisos de contactos, SMS, accesibilidad, micrófono ni administración del dispositivo.
 - El código se pega manualmente en la app Android. No se implementó lectura QR.
+- Se añadió la cabecera `apikey` publicable también al endpoint de inscripción Android, igual que en la verificación de identidad. La clave coincide con la de la web y no es un secreto.
 - La compilación APK más reciente confirmada está documentada en la sección Validación Android.
 
 
