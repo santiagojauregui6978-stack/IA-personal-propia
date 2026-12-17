@@ -296,3 +296,8 @@ Se cerró la primera parte de la integración para que el chat pueda consultar e
 Verificación pendiente: pruebas funcionales con dos cuentas/conversaciones, confirmación del flujo desde navegador y revisión de publicación de Pages. No se crearon órdenes reales ni se probó el Motorola.
 
 - Corrección de detección en `ia-personal-api` versión 23: «mostrame WhatsApp» ya no activa por error la herramienta de consulta de estado; esta requiere una expresión explícita de consulta/revisión/estado. La herramienta de abrir aplicaciones sigue sujeta a la instrucción directa y a confirmación local.
+
+- Verificación posterior: Edge Function `ia-personal-api` v23 ACTIVE con `verify_jwt=true`; ambas RPC de asociación/consulta permanecen `SECURITY INVOKER`, `search_path='' `, sin ejecución para `anon` ni `authenticated`, y solo para `service_role`.
+- Prueba negativa de consulta con propietario/conversación inexistentes: cero resultados. La RPC de encolado rechaza una conversación inexistente/no propia antes de crear una orden. No se insertaron filas de prueba.
+- Pruebas de regresión de expresiones: «Mostrame WhatsApp» y «Abrime Chrome» no habilitan consulta de estado; «Consultá el estado de la orden del teléfono» y «Decime cómo va la orden de WhatsApp» sí la habilitan.
+- GitHub Pages build y deploy del commit `c8c5735`: ambos jobs completados con éxito (run `50059685268`). La verificación autenticada desde navegador y el recorrido real con el Motorola siguen pendientes.
