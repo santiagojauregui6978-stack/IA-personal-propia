@@ -212,3 +212,16 @@ Hallazgos confirmados:
 - Los índices y restricciones revisados cubren unicidad de códigos, huellas de dispositivos, nonces e idempotencia de órdenes, además de la búsqueda de órdenes pendientes.
 
 No se ejecutaron códigos de vínculo, no se crearon dispositivos u órdenes de prueba y no se modificaron permisos del teléfono. La revisión estática no sustituye la prueba real de extremo a extremo en el Motorola Edge 60 Fusion.
+
+
+## Protección del endpoint de inscripción — 2026-12-17
+
+- Se aplicó la migración `20261217150000_add_device_enrollment_rate_limit.sql`.
+- La función pública `ia-device-enroll` quedó en versión 3, con `verify_jwt=false` conservado porque el vínculo inicial usa el desafío de un solo uso.
+- Antes de procesar el cuerpo, el endpoint exige el encabezado de origen `cf-connecting-ip` del ingreso alojado; no usa `X-Forwarded-For` enviado por el cliente como alternativa. Si el encabezado confiable no está disponible, falla cerrado con HTTP 503.
+- El identificador de origen se protege con HMAC-SHA-256 usando el secreto de servicio como clave; la base guarda solo el HMAC, nunca la IP en claro.
+- Límite atómico: 10 solicitudes por IP en una ventana de 10 minutos. Al excederlo devuelve HTTP 429 y `Retry-After`. Las filas antiguas se limpian oportunistamente después de 30 días.
+- La tabla nueva está en el esquema privado, con RLS habilitado y sin acceso SELECT para `anon` ni `authenticated`. La RPC es `SECURITY INVOKER`, usa `search_path = ''` y solo `service_role` puede ejecutarla.
+- Al emitir un nuevo código de vínculo, la RPC elimina los registros de sesión anteriores de ese propietario (incluidos consumidos y vencidos), evitando acumularlos sin cron.
+
+Verificación: la función está activa en versión 3; se confirmó RLS, ausencia de SELECT directo para clientes y permisos de ejecución restringidos de la RPC. No se generaron códigos, no se insertaron dispositivos ni se enviaron solicitudes de prueba para no crear datos artificiales. La limitación por IP reduce abuso desde una sola fuente, pero no reemplaza controles contra redes distribuidas o automatización sofisticada; cualquier protección adicional debe evaluarse sin bloquear el uso legítimo.
