@@ -281,3 +281,16 @@ Verificación: permisos de la RPC comprobados (`anon=false`, `authenticated=fals
 Durante la integración se corrigió también la declaración de `sendDeviceCommand` para que sea `async`, ya que utiliza `await` al recuperar la sesión y enviar la orden. La consulta manual crea el botón de estado solo después de recibir un `command_id` válido. La interfaz no consulta de forma automática; cada actualización depende del toque del usuario. Cambio guardado en `index.html` (commit `08bf52d74a3b1b64df3640456b6ffcd9b2840a14`).
 
 La función administrativa quedó desplegada como versión 4 ACTIVE con `verify_jwt=true`. El despliegue de la función sí fue confirmado; todavía no se ha realizado una prueba desde navegador real ni desde el Motorola.
+
+## Asociación de órdenes del teléfono con conversaciones — 2026-12-17
+
+Se cerró la primera parte de la integración para que el chat pueda consultar el estado de sus propias órdenes sin depender de un identificador que el modelo tenga que inventar o recordar.
+
+- Migración `20261217180000_link_phone_commands_to_conversations`: agrega `conversation_id` nullable a `private.device_commands`, FK a `private.conversations` e índice por propietario, conversación y fecha.
+- Nueva RPC `ia_personal_enqueue_device_command_for_conversation`: valida que la conversación y el dispositivo activo pertenezcan al mismo propietario; crea la orden ya asociada a esa conversación. Conserva validación de tipos, payload, vencimiento e idempotencia.
+- Nueva RPC `ia_personal_get_latest_device_command_status`: devuelve solo la última orden de esa conversación y propietario, sin aceptar un ID arbitrario del modelo.
+- Ambas RPC son `SECURITY INVOKER`, usan `search_path = ''` y solo permiten ejecución a `service_role`.
+- `ia-personal-api` versión 22: el chat encola órdenes asociadas a la conversación actual y ofrece la herramienta de consulta solo ante una petición explícita de revisar el estado. La consulta deriva propietario desde el JWT y conversación desde la ruta autenticada.
+- No hay polling, consultas automáticas ni tareas en segundo plano. Las órdenes antiguas quedan con `conversation_id` nulo y no se atribuyen retrospectivamente a ninguna conversación.
+
+Verificación pendiente: pruebas funcionales con dos cuentas/conversaciones, confirmación del flujo desde navegador y revisión de publicación de Pages. No se crearon órdenes reales ni se probó el Motorola.
