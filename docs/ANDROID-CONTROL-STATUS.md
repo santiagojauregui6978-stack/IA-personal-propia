@@ -32,6 +32,7 @@ Se aplicaron tres migraciones aditivas al proyecto Supabase:
 - `20261217093829_add_secure_device_pairing_tables`
 - `20261217093912_support_android_spki_and_atomic_pairing`
 - `20261217094349_add_private_device_admin_rpcs`
+- `20261217100000_add_device_nonce_registration_rpc`
 
 Tablas privadas:
 - `private.device_pairing_sessions`: desafíos temporales; guarda solo hash SHA-256 del código, vencimiento y marca de consumo.
@@ -46,6 +47,11 @@ Seguridad verificada:
 - La inscripción consume el desafío y registra la clave pública en una sola transacción.
 
 Supabase Security Advisor no reportó problemas nuevos en estas tablas o RPC. Sí mostró dos avisos preexistentes del proyecto: protección contra contraseñas filtradas desactivada y extensión `pg_net` instalada en `public`; no se modificaron.
+
+
+- Se añadió `public.ia_personal_register_device_nonce`: inserta el nonce de forma atómica, rechaza repeticiones, exige que el dispositivo siga activo y actualiza `last_seen_at`.
+- La consulta de privilegios confirmó para esta RPC: `security_definer=false`, `anon_execute=false`, `authenticated_execute=false`, `service_role_execute=true`.
+- La Edge Function deberá verificar primero la firma ECDSA y solo entonces llamar a esta RPC. La RPC por sí sola no autentica una firma y no está expuesta a usuarios normales.
 
 ## Edge Functions de emparejamiento — 2026-12-17
 
