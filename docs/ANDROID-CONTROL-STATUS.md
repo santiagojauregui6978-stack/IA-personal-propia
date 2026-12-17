@@ -347,3 +347,20 @@ Los avisos restantes del asesor de seguridad siguen siendo: pg_net instalado en 
 - Ambas interfaces usan el mismo backend autenticado, pero no son visualmente/funcionalmente equivalentes.
 - No se reemplazó todavía la PWA en producción: antes hay que adaptar sus rutas de manifiesto, icono y service worker al alojamiento de Supabase y revisar todos los endpoints usados por la interfaz nueva. No conviene cambiar la aplicación que el usuario ya puede tener instalada sin validar ese empaquetado.
 - Próximo paso de desarrollo: preparar y revisar la versión unificada de la PWA privada; luego probar el inicio de sesión y el chat real en navegador. La prueba en Motorola sigue pendiente y requiere que el usuario esté en casa.
+
+## Unificación de la PWA privada — 2026-12-17
+
+- Se reemplazó la interfaz HTML reducida de `ia-personal-web` por la interfaz completa mantenida en `index.html` de GitHub.
+- Edge Function `ia-personal-web`: versión 12 ACTIVE; `verify_jwt=false` porque entrega únicamente el shell público de la aplicación. El acceso a datos sigue pasando por Supabase Auth y `ia-personal-api` con JWT validado.
+- Se adaptaron manifest, icono y service worker a las rutas de Supabase:
+  - `?manifest=1`
+  - `?icon=1`
+  - `?sw=1`
+- El service worker ahora usa caché `ia-personal-shell-v2` y elimina cachés anteriores de la misma familia al activarse.
+- La interfaz nueva incluye proyectos, conversaciones, tareas, memorias, resumen de conversación, herramientas de archivos, voz/escritura y controles de vinculación del teléfono.
+- Las llamadas de datos apuntan a `ia-personal-api`; administración de dispositivos y emparejamiento siguen en `ia-device-pairing-admin`; órdenes siguen en `ia-device-command-admin`.
+- Revisión estática: las rutas de proyectos, tareas, memorias, conversaciones/resumen/chat y administración de dispositivos existen en las funciones activas. No se encontraron referencias restantes a manifest/icon/service worker relativos de GitHub Pages. El contenido de mensajes se inserta como nodos de texto; los únicos `innerHTML` inspeccionados son fragmentos HTML constantes.
+- Fuente versionada en `supabase/functions/ia-personal-web/index.ts`; commit `951ebfdbd2224e744b45da9383e3b1830fa97478`.
+- Se recuperó la función desplegada y se comparó su fuente byte por byte con el archivo generado: coincidencia exacta.
+- No se hizo inicio de sesión, prueba autenticada, ni prueba física en Motorola. La disponibilidad de los recursos HTTP y el comportamiento del navegador aún deben confirmarse desde una sesión real.
+- No se modificó la app Android, no se habilitó el worker cron ni se activó ejecución en segundo plano.
