@@ -2,7 +2,6 @@ package com.iapersonal.propia
 
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.provider.AlarmClock
 import android.provider.MediaStore
@@ -26,13 +25,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         render()
-        handleCommand(intent)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleCommand(intent)
     }
 
     private fun render() {
@@ -94,23 +86,6 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = 8 })
-    }
-
-    private fun handleCommand(source: Intent?) {
-        val uri: Uri = source?.data ?: return
-        if (uri.scheme != "iapersonal" || uri.host != "accion" || uri.path != "/abrir") {
-            status.text = "Orden no reconocida."
-            return
-        }
-        when (uri.getQueryParameter("destino")?.lowercase()) {
-            "whatsapp" -> openPackage("com.whatsapp", "WhatsApp")
-            "chrome" -> openPackage("com.android.chrome", "Chrome")
-            "camara", "cámara" -> launchIntent(Intent(MediaStore.ACTION_IMAGE_CAPTURE), "Cámara")
-            "bluetooth" -> launchIntent(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Ajustes de Bluetooth")
-            "ajustes" -> launchIntent(Intent(Settings.ACTION_SETTINGS), "Ajustes")
-            "alarmas" -> launchIntent(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Alarmas")
-            else -> status.text = "Destino no autorizado o desconocido."
-        }
     }
 
     private fun openPackage(packageName: String, label: String) {
