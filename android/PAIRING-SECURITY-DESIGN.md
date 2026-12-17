@@ -1,7 +1,7 @@
 # Emparejamiento seguro del teléfono — diseño técnico
 
 Fecha: 2026-12-17
-Estado: diseño aprobado para implementación; todavía no desplegado ni probado.
+Estado: backend implementado y desplegado; pendiente de prueba funcional de extremo a extremo con un teléfono real.
 
 ## Objetivo
 
@@ -131,3 +131,9 @@ Estado de validación: el primer build detectó una propiedad Kotlin incorrecta 
 - La app todavía solo ejecuta acciones manuales locales; no está vinculada a Supabase, no recibe órdenes remotas y no se ha instalado ni probado en el Motorola.
 - La aplicación web principal continúa en main; esta especificación se mantiene en la rama Android hasta que se integre conscientemente.
 - No activar cron ni facturación como parte de este trabajo.
+
+## Revocación de órdenes pendientes — 2026-12-17
+
+La migración `20261217110000_cancel_pending_device_commands_on_revoke.sql` actualizó `ia_personal_revoke_paired_device`: al revocar, cancela las órdenes `queued`, `awaiting_confirmation` y `approved`, elimina sus leases y registra `device_revoked`. No altera órdenes `executing`, porque no es posible garantizar que una acción ya iniciada se detenga. Se verificaron el estado permitido `cancelled` y los permisos de la RPC: SECURITY INVOKER, search_path vacío, ejecución solo para service_role.
+
+La migración se aplicó en Supabase y se guardó en la rama `main`. No se crearon filas de prueba ni se emitieron códigos o comandos reales.
