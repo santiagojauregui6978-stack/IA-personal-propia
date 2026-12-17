@@ -166,3 +166,15 @@ No habilitar el trabajador cron, facturación ni servicios pagos como parte de e
 - Android build del commit c6d53401323636d98f9dc9c59ee34d73b7e9d2ef: success (run 50018516932).
 - Publicación de GitHub Pages del commit 969ff202f1850f5a540f35a88d1d9a7bc03099c6: success.
 - Estos resultados verifican compilación y publicación, no instalación ni prueba física en el teléfono.
+
+
+## Revocación y cancelación de órdenes pendientes — 2026-12-17
+
+Se aplicó y verificó la migración `20261217110000_cancel_pending_device_commands_on_revoke.sql`. Al revocar un dispositivo, la RPC `ia_personal_revoke_paired_device` ahora cancela atómicamente sus órdenes en estado `queued`, `awaiting_confirmation` o `approved`, limpia los leases y registra `device_revoked`. No modifica órdenes `executing`, porque una acción ya iniciada no debe marcarse falsamente como cancelada.
+
+Verificación posterior:
+- El estado `cancelled` está permitido por la restricción de la cola.
+- La RPC continúa como `SECURITY INVOKER`, con `search_path = ''`.
+- Ejecución: `anon=false`, `authenticated=false`, `service_role=true`.
+- La migración también quedó guardada en GitHub `main`.
+- No se generaron dispositivos, códigos de vínculo ni órdenes de prueba.
