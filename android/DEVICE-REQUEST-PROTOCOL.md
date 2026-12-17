@@ -70,18 +70,20 @@ La verificación criptográfica se realiza en la Edge Function; `ia_personal_reg
 - Cada orden tiene ID aleatorio, vencimiento, estado y resultado mínimo. El dispositivo acusa recibo de cada ID una sola vez.
 - Revocar un dispositivo invalida solicitudes nuevas de inmediato. Las órdenes pendientes se cancelan.
 
-## Implementación inicial disponible
+## Implementación disponible en backend y cliente
 
 - Helper Android de firma ECDSA implementado en `DeviceRequestSigner.kt`.
-- Edge Function `ia-device-auth` desplegada; verifica firma, vigencia, dispositivo activo y nonce único.
-- RPC de consulta de clave pública y RPC de registro atómico de nonce aplicadas, restringidas a `service_role`.
-- La app incluye un botón de prueba que consulta `/verify` después del emparejamiento.
-- Tanto inscripción como verificación envían la clave publicable `apikey` del proyecto Supabase; no es una clave secreta.
+- Edge Function `ia-device-auth` v4: `/verify`, `/commands/next` y `/commands/{id}/state` verifican firma, vigencia, dispositivo activo y nonce único. Los cuerpos de cambio de estado también se firman.
+- RPC de consulta de clave pública, registro atómico de nonce y cola privada aplicadas, restringidas a `service_role`.
+- La cola permite solo acciones enumeradas, caducidad breve, lease temporal y transiciones que exigen confirmación local.
+- `ia-device-command-admin` v1 exige JWT válido del propietario para crear órdenes; no confía en `owner_id` recibido del cliente.
+- La app incluye consulta manual y un diálogo «Autorizar/Rechazar»; valida otra vez el tipo de orden antes de ejecutar una actividad permitida.
+- Tanto inscripción como solicitudes firmadas envían la clave publicable `apikey` del proyecto Supabase; no es una clave secreta.
 
-## No implementado aún
+## Pendiente de validar
 
-- Prueba real con un teléfono emparejado.
-- Cola de órdenes y endpoint de sondeo.
-- Confirmación local y recibos de ejecución.
+- Compilación final de la versión que incluye cola y diálogo local.
+- Prueba real con un teléfono emparejado y sesión autenticada.
+- Pruebas de firma real, repetición de nonce, vencimiento, revocación, autorización/rechazo y registro de resultado.
 
 Este documento define el contrato antes de programar ambas puntas. No es prueba de que el control remoto esté disponible.
