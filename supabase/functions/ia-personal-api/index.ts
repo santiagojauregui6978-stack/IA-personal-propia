@@ -559,13 +559,18 @@ Deno.serve(async (req: Request) => {
             if (queueError) throw new Error("No se pudo guardar la orden segura para el teléfono.");
             const queuedCommand = Array.isArray(queued) ? queued[0] : null;
             if (!queuedCommand?.command_id) throw new Error("El servidor no confirmó la creación de la orden.");
+            const commandStatus = String(queuedCommand.command_status ?? "unknown");
+            const needsLocalConfirmation = commandStatus === "queued" || commandStatus === "awaiting_confirmation";
             toolResult = {
-              ok: true, action: "phone_command_queued",
+              ok: true, action: "phone_command_result",
               command_id: queuedCommand.command_id,
+              status: commandStatus,
               device_label: device.device_label,
               expires_at: queuedCommand.command_expires_at,
-              requires_confirmation: true,
-              next_step: "Abrí IA Personal en el Motorola, tocá Buscar órdenes pendientes y autorizá o rechazá la acción.",
+              requires_confirmation: needsLocalConfirmation,
+              next_step: needsLocalConfirmation
+                ? "Abrí IA Personal en el Motorola, tocá Buscar órdenes pendientes y autorizá o rechazá la acción."
+                : "Esta orden ya existía y su estado es " + commandStatus + ". No generes otra orden para reemplazarla sin revisar primero su estado.",
             };
           } else {
             if (!project || !explicitProjectAction) throw new Error("No hay una orden explícita para modificar un proyecto activo.");
