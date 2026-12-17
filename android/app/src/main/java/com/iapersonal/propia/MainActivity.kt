@@ -261,6 +261,7 @@ class MainActivity : Activity() {
                     readTimeout = 15000
                     doOutput = true
                     setFixedLengthStreamingMode(0)
+                    setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
                     setRequestProperty("X-IA-Device-Id", signed.deviceId)
                     setRequestProperty("X-IA-Timestamp", signed.timestamp)
                     setRequestProperty("X-IA-Nonce", signed.nonce)
