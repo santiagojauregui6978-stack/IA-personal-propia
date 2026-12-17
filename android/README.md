@@ -27,3 +27,7 @@ No se implementa servicio de accesibilidad ni control oculto de otras aplicacion
 - Las acciones sensibles y las que afectan a terceros requerirán confirmación adicional en la integración futura.
 - Abrir una app o pantalla no significa que la operación dentro de esa app haya sido completada.
 - No se deben agregar permisos amplios sin justificar su necesidad, explicar su uso y obtener consentimiento.
+
+## Estado de compilación
+
+La primera compilación detectó que Java compilaba con destino 1.8 y Kotlin con destino 17. Se alinearon ambos destinos en JVM 17 en `app/build.gradle.kts`. La compilación debe repetirse para confirmar que el APK se genera correctamente antes de distribuirlo.
