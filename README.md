@@ -121,3 +121,11 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Se eliminaron recargas duplicadas de conversaciones en los controladores de inicio de sesión/registro; la carga se coordina desde el evento de autenticación o la sesión inicial.
 - SHA-256 de la fuente activa: `7b579d25800385f84624a67cc79b43b067903b7195c445da85ce043d98ab38a0`. Fuente desplegada recuperada y sincronizada en GitHub. Commit GitHub: `dc069d0cd2211e539da78052a5e8e2653ae58c92`.
 - Validación realizada: inspección de fuente activa y condiciones del listener. No se probó en Chrome/Android ni se invalidó una sesión real; esas pruebas siguen pendientes.
+
+## PWA v17 — limpieza de vistas privadas al cerrar sesión — 17-12-2026
+- Desplegada `ia-personal-web` versión 17, `verify_jwt=false` (shell público; operaciones privadas autenticadas).
+- Se amplió el cierre de sesión para vaciar listas y vistas de conversaciones, proyectos, tareas, memorias, eventos y dispositivos; también se limpia el resumen, el contenido del mensaje en edición, el código temporal de vinculación y los mensajes de error visibles.
+- Se oculta el detalle del proyecto y se detiene la lectura por voz si estaba activa.
+- Se conserva el listener de Auth agregado en v16: la interfaz reacciona a cierre de sesión y a nuevos inicios de sesión.
+- SHA-256 de fuente activa: `d89d0c633f6eefc9af566faa6689a0a2a11b9fff4bce5768b761ada9f18e1908`. Commit de sincronización GitHub: `d9728a28d6a3871328131deb9196898c733c27d7`.
+- Validación estática de fuente desplegada; falta probar cierre de sesión, cambio de cuenta y expiración real en Chrome/Android.
