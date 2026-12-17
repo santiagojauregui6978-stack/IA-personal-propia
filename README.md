@@ -206,3 +206,14 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - PWA v26 activa, `verify_jwt=false` (shell público; datos y operaciones privadas autenticados), SHA-256 `d88f8fb4da66709aa4a3093ba8f70c51c0120266037db994d359517ff240c521`; commit final `02304b105d00f283fec2aa3c336842ae4476a2ef`. Antes de enviar, guarda la clave en `sessionStorage` con respaldo en memoria; si se pierde la respuesta, repetir el mismo mensaje reutiliza la clave y evita duplicar el registro.
 - Prueba SQL transaccional con rollback: dos llamadas iguales devolvieron el mismo ID; contenido distinto con la misma clave fue rechazado; `message_count` quedó en 1. No quedaron registros de prueba. Fuentes activas API/PWA verificadas idénticas a GitHub.
 - Alcance: esto hace idempotente el guardado del mensaje. La generación de respuesta y las herramientas del chat siguen teniendo su propio tratamiento de reintentos; no se repite automáticamente una acción de resultado ambiguo.
+
+
+## Creación inicial de proyectos y guardado idempotente del plan — 17-12-2026
+- El alta automática de proyectos base ahora usa `createOnce` con una clave estable por `slug`; evita duplicados ante reintentos o respuestas perdidas. Las memorias iniciales ya cuentan con deduplicación transaccional en `ia_personal_add_project_memory`.
+- Se añadió `client_request_id` a `private.project_events` y un índice único parcial por propietario/proyecto/solicitud.
+- Nueva RPC `public.ia_personal_update_project_plan(uuid,text,text,uuid)`: bloquea el proyecto propio, guarda estado y próximo paso, y registra un solo evento `plan_updated`. La misma clave y contenido devuelve el estado actual sin otro evento; la misma clave con contenido distinto se rechaza. `anon` no tiene EXECUTE; `authenticated` sí.
+- Migración `20261217234000_idempotent_project_plan_updates.sql`, aplicada y guardada en GitHub (commit `22cfb1fd2b74723ab76da5b2fa426feddba9da2f`).
+- API v32 activa, `verify_jwt=true`, SHA-256 `b24589552aa4acef3fdfb057ebd22a5ac3b12007f670466be3707603abe1ff5f`; commit API `ea3ad83e60a60adbc97fdf6b772d57aeb6faf993`.
+- PWA v28 activa, `verify_jwt=false` (shell público; operaciones privadas autenticadas), SHA-256 `056325936d6040de2bffc56b091462ce9f011ab1b55329303ef70692b464511f`; commit PWA `04ebc79c19723a5ac4eb8f1603ea3164f7d36fac`. El guardado del plan utiliza `createOnce` con clave por proyecto.
+- Prueba SQL transaccional con rollback: doble solicitud idéntica dejó un único evento; clave reutilizada con otro contenido fue rechazada. No quedaron proyectos ni eventos de prueba. Fuentes activas API/PWA verificadas idénticas a GitHub.
+- Pendiente: operaciones no creadoras y de estado restantes; el código de vinculación del teléfono genera un secreto aleatorio de un solo uso y no se debe reintentar automáticamente ante una respuesta ambigua, porque el servidor no puede recuperar el código original. Se revisará el mensaje de interfaz para orientar la recuperación segura.
