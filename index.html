@@ -59,7 +59,7 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 <div class="panel chatpanel"><div class="chathead"><div><strong id="chatTitle">Tu asistente</strong><p id="chatSubtitle">Tu espacio privado, siempre a mano.</p></div><button id="newChat">＋ Nuevo</button></div>
 <details id="conversationSummaryPanel" style="margin:8px 0;padding:8px 12px;border:1px solid var(--border);border-radius:12px" hidden><summary style="cursor:pointer;font-size:13px">Resumen para retomar esta conversación</summary><p id="conversationSummary" style="font-size:13px;white-space:pre-wrap;margin:8px 0 2px"></p></details>
 <div id="messages" class="messages"><div class="welcome"><div class="welcome-mark">✦</div><h1>¿En qué trabajamos?</h1><p>Escribime lo que necesitás. Podemos conversar, organizar ideas y crear tareas para retomarlas después.</p><button id="welcomeNew" class="secondary">Iniciar una conversación</button></div></div>
-<div class="actions" style="align-items:center"><span style="color:var(--muted);font-size:13px">Cómo responde la IA:</span><button id="modeWrite" class="secondary" type="button" aria-pressed="true">✍️ Escribir</button><button id="modeSpeak" class="secondary" type="button" aria-pressed="false">🔊 Voz natural</button><button id="modeAuto" class="secondary" type="button" aria-pressed="false">✨ Automático</button></div><div class="composer"><textarea id="message" rows="1" placeholder="Escribí un mensaje…"></textarea><button id="mic" class="secondary" title="Dictar">🎙</button><button id="send" title="Enviar">➤</button></div><div id="chatError" class="error"></div></div>
+<div class="actions" style="align-items:center"><span style="color:var(--muted);font-size:13px">Cómo responde la IA:</span><button id="modeWrite" class="secondary" type="button" aria-pressed="true">✍️ Escribir</button><button id="modeSpeak" class="secondary" type="button" aria-pressed="false">🔊 Voz natural</button><button id="modeAuto" class="secondary" type="button" aria-pressed="false">✨ Automático</button></div><div class="field" style="margin:8px 0"><label for="voiceSelect">Voz para las respuestas habladas</label><select id="voiceSelect" style="width:100%;border:1px solid var(--line);background:#0d1928;color:var(--text);border-radius:13px;padding:12px"><option value="auto">Automática (mejor voz española disponible)</option></select><small id="voiceStatus" class="note">Se muestran las voces instaladas o disponibles en el teléfono.</small></div><div class="composer"><textarea id="message" rows="1" placeholder="Escribí un mensaje…"></textarea><button id="mic" class="secondary" title="Dictar">🎙</button><button id="send" title="Enviar">➤</button></div><div id="chatError" class="error"></div></div>
 </section>
 <section id="screen-history" class="screen hidden"><div class="panel"><div class="section-heading"><div><h1>Tu historial</h1><p>Todas tus conversaciones, guardadas en privado.</p></div><button id="historyNew">＋ Nueva</button></div><div id="chatlist" class="history-list"></div></div></section>
 <section id="screen-projects" class="screen hidden"><div class="panel">
@@ -296,15 +296,24 @@ function cleanTextForSpeech(value){
   .replace(/\x60{3}[\s\S]*?\x60{3}/g,' ')
   .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,'$1')
   .replace(/https?:\/\/\S+/g,' ')
+  .replace(/^\s*[-*+]\s+/gm,'')
+  .replace(/^\s*\d+[.)]\s+/gm,'')
   .replace(/\*\*|__|~~|\*|_|#{1,6}\s|>\s?/g,'')
+  .replace(/\b(punto)(?:\s+punto){1,}\b/gi,', ')
   .replace(/\.{2,}|…/g,', ')
   .replace(/\s*[-–—]{1,}\s*/g,', ')
   .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,' ')
   .replace(/\s+/g,' ').trim();
 }
+let availableSpanishVoices=[];
 function spanishVoice(){
  if(!('speechSynthesis'in window))return null;
  const voices=speechSynthesis.getVoices()||[];
+ const selected=localStorage.getItem('ia-speech-voice')||'auto';
+ if(selected!=='auto'){
+  const chosen=voices.find(v=>v.name+'|'+v.lang===selected);
+  if(chosen)return chosen;
+ }
  const score=v=>{const lang=(v.lang||'').toLowerCase(),name=(v.name||'').toLowerCase();let n=0;
   if(lang==='es-ar')n+=100;else if(lang==='es-419')n+=85;else if(lang.startsWith('es'))n+=60;else return -1;
   if(/google|neural|natural|premium/.test(name))n+=25;
@@ -314,6 +323,19 @@ function spanishVoice(){
  };
  return voices.map(v=>({v,s:score(v)})).filter(x=>x.s>=0).sort((a,b)=>b.s-a.s)[0]?.v||null;
 }
+function refreshVoiceChoices(){
+ const select=$('voiceSelect');if(!select||!('speechSynthesis'in window)){if($('voiceStatus'))$('voiceStatus').textContent='La lectura en voz alta no está disponible en este navegador.';return}
+ const voices=speechSynthesis.getVoices()||[];
+ availableSpanishVoices=voices.filter(v=>(v.lang||'').toLowerCase().startsWith('es'));
+ const saved=localStorage.getItem('ia-speech-voice')||'auto';
+ select.replaceChildren();
+ const automatic=document.createElement('option');automatic.value='auto';automatic.textContent='Automática (mejor voz española disponible)';select.append(automatic);
+ availableSpanishVoices.forEach(v=>{const option=document.createElement('option');option.value=v.name+'|'+v.lang;option.textContent=v.name+' ('+v.lang+')';select.append(option)});
+ select.value=availableSpanishVoices.some(v=>v.name+'|'+v.lang===saved)?saved:'auto';
+ $('voiceStatus').textContent=availableSpanishVoices.length?'Voces españolas disponibles en este teléfono: '+availableSpanishVoices.length+'.':'No se detectaron voces españolas instaladas; se usará la voz del sistema.';
+}
+$('voiceSelect').onchange=()=>{localStorage.setItem('ia-speech-voice',$('voiceSelect').value);if('speechSynthesis'in window)speechSynthesis.cancel()};
+if('speechSynthesis'in window){refreshVoiceChoices();speechSynthesis.onvoiceschanged=refreshVoiceChoices}
 function speakReply(value){
  if(!('speechSynthesis'in window))return;
  const text=cleanTextForSpeech(value);if(!text)return;
