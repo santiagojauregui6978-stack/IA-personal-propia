@@ -188,3 +188,11 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Agregar una memoria directa a un proyecto devuelve el registro existente cuando ya existe el mismo título/contenido; no crea un segundo evento de alta. La inserción nueva sigue registrando su evento una sola vez.
 - Migraciones: `20261217165300_protect_memory_creation_from_concurrent_duplicates.sql`, `20261217165400_fix_project_memory_idempotent_conflict_handling.sql` y `20261217165500_avoid_duplicate_project_memory_events.sql`.
 - Pruebas transaccionales con rollback: propuestas personales repetidas (1 creación y luego 0), memorias de proyecto directas repetidas (mismo ID y un solo evento), propuestas de memoria de proyecto repetidas (1 y luego 0), y aprobación de una propuesta cuando la memoria ya existía (una sola memoria activa). No quedaron datos de prueba.
+
+
+## PWA v25 — creación idempotente de conversaciones — 17-12-2026
+- Se corrigió la creación de conversaciones nuevas desde los tres accesos de la interfaz: Nuevo, Historial y bienvenida. Ahora utiliza `createOnce` y el endpoint idempotente de API v30; si se pierde la respuesta y se repite el toque, se recupera la misma conversación en lugar de crear otra.
+- También se protegió la creación de conversaciones vinculadas a proyectos con una clave idempotente propia por proyecto. Los reintentos por respuesta perdida no deben duplicar conversaciones ni asociaciones.
+- PWA v25 activa, `verify_jwt=false` (solo shell público; datos y operaciones privadas continúan autenticados). SHA-256 activo: `72290ffddd2f71ae3968c113c58a8dc8f84b8c60e2e6f22c770951c2a21e971b`. Commit de código: `8d51ee7617c1dd219370ae46e883779c745e81d7`.
+- Fuente desplegada comparada con GitHub; la comprobación de coincidencia se realizó al recuperar la versión activa. No se crearon conversaciones reales ni se enviaron mensajes durante esta corrección.
+- Pendiente: revisar idempotencia del guardado de mensajes (actualmente la interfaz evita reenviarlos ante resultado ambiguo y pide revisar historial), operaciones de actualización y pruebas reales desde Chrome/Motorola.
