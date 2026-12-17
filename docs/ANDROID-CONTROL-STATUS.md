@@ -338,3 +338,12 @@ Los avisos restantes del asesor de seguridad siguen siendo: pg_net instalado en 
 - Si la protección no responde, la API falla de forma cerrada y no llama al modelo. Si se supera el límite, devuelve HTTP 429 y tiempo de espera.
 - Prueba transaccional bajo `service_role`: solicitudes 1–20 permitidas, solicitud 21 bloqueada y tiempo de espera positivo. Se hizo rollback; quedaron cero filas de prueba.
 - No se enviaron mensajes reales al modelo ni se generaron consumos de Groq durante la prueba.
+
+
+## Diferencia detectada entre la PWA privada y el prototipo de GitHub Pages — 2026-12-17
+
+- La función pública `ia-personal-web` continúa en versión 11 y entrega una interfaz anterior, más reducida.
+- El archivo `index.html` de GitHub Pages contiene una interfaz posterior con navegación por proyectos, memoria, tareas, voz configurable, resumen de conversación, herramientas de archivos y controles del teléfono.
+- Ambas interfaces usan el mismo backend autenticado, pero no son visualmente/funcionalmente equivalentes.
+- No se reemplazó todavía la PWA en producción: antes hay que adaptar sus rutas de manifiesto, icono y service worker al alojamiento de Supabase y revisar todos los endpoints usados por la interfaz nueva. No conviene cambiar la aplicación que el usuario ya puede tener instalada sin validar ese empaquetado.
+- Próximo paso de desarrollo: preparar y revisar la versión unificada de la PWA privada; luego probar el inicio de sesión y el chat real en navegador. La prueba en Motorola sigue pendiente y requiere que el usuario esté en casa.
