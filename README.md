@@ -296,3 +296,10 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - La interfaz ya usa `createOnce` para confirmar recuerdos de proyecto. El endpoint de registro de eventos existe y acepta `request_id`, pero la PWA no tiene todavía una acción de usuario que lo invoque directamente.
 - Las acciones de aprobar/rechazar propuestas y archivar memorias no llevan clave desde la PWA; la seguridad ante repetición se apoya en RPC transaccionales: la misma decisión devuelve el estado ya decidido, la decisión contraria se rechaza y archivar devuelve la fecha existente.
 - No se modificaron recuerdos ni proyectos reales. No se ejecutó una prueba autenticada de navegador; queda pendiente la validación end-to-end en Chrome/Motorola.
+
+
+## API v41 — validación estricta de claves idempotentes — 17-12-2026
+- Se unificó la validación de `request_id` en las cinco rutas REST de creación y cambio de estado que todavía usaban una expresión regular permisiva. Ahora todas utilizan `validUuid`, el mismo validador UUID estricto del módulo.
+- API v41 activa con `verify_jwt=true`. SHA-256: `1aee5ce54af47356b4489d4b0e6ae0ff6853336a8a1b64009e44778bf8a3a6ef`. Fuente activa comprobada idéntica a GitHub; commit `45bd9bf21f50c00c121447e8261db0ada0f36e29`.
+- Verificación estática: cero validadores permisivos restantes; cinco validaciones antes permisivas fueron reemplazadas. El validador común está declarado antes de `Deno.serve`.
+- No se modificaron datos de usuario. Pendiente: pruebas HTTP autenticadas con claves válidas e inválidas desde Chrome y Motorola.
