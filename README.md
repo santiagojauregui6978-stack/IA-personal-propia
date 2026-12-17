@@ -21,7 +21,7 @@ La versión de GitHub Pages es el primer prototipo estático y no es la aplicaci
 
 ## Estado técnico
 - PWA privada: función `ia-personal-web` versión 15 activa. Se corrigieron las rutas del manifiesto, icono y trabajador de servicio para que apunten a las rutas reales de Supabase.
-- API privada: función `ia-personal-api` versión 25 activa y con JWT obligatorio.
+- API privada: función `ia-personal-api` versión 26 activa y con JWT obligatorio; las respuestas incluyen `Cache-Control: no-store`.
 - La clave de Groq se mantiene como secreto de servidor `GROQ_API_KEY`; no se incluye en el navegador ni en el repositorio.
 - No se configuró una tarjeta ni facturación de pago para este proyecto.
 - El trabajador autónomo en segundo plano todavía no está activado. El cron permanece pausado hasta completar las pruebas y autorizar expresamente su activación.
@@ -54,3 +54,9 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - El servidor entrega HTML, manifiesto, icono y trabajador con `Cache-Control: no-store`. El shell se conserva únicamente para ofrecer una pantalla de respaldo si no hay conexión.
 - Se sincronizaron `service-worker.js` y `manifest.webmanifest` del repositorio con las rutas reales de la PWA privada. Estos archivos estáticos del repositorio no sustituyen la función desplegada.
 - La revisión fue de código y configuración; todavía falta comprobar el comportamiento HTTP y en Chrome/Android real.
+
+## Respuestas privadas sin caché — 17-12-2026
+- La API autenticada ahora envía `Cache-Control: no-store` en sus respuestas, incluidas respuestas de error y preflight CORS, para evitar almacenamiento HTTP de datos personales.
+- Desplegada `ia-personal-api` versión 26, con `verify_jwt=true`.
+- Se recuperó la fuente desplegada y se verificó que coincide exactamente con GitHub; también se confirmó que conserva la validación del usuario y el límite de 20 respuestas por minuto.
+- Verificación estática completada. Todavía falta una prueba HTTP/navegador real con sesión del propietario.
