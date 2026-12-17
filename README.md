@@ -54,6 +54,7 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - El servidor entrega HTML, manifiesto, icono y trabajador con `Cache-Control: no-store`. El shell se conserva únicamente para ofrecer una pantalla de respaldo si no hay conexión.
 - Se sincronizaron `service-worker.js` y `manifest.webmanifest` del repositorio con las rutas reales de la PWA privada. Estos archivos estáticos del repositorio no sustituyen la función desplegada.
 - La revisión fue de código y configuración; todavía falta comprobar el comportamiento HTTP y en Chrome/Android real.
+- También se sincronizó `supabase/functions/ia-personal-web/index.ts` con la versión 15 realmente desplegada; antes conservaba rutas antiguas y podía provocar una regresión en un futuro despliegue. La fuente del trabajador de servicio del repositorio se comprobó idéntica a la incrustada en la PWA activa.
 
 ## Respuestas privadas sin caché — 17-12-2026
 - La API autenticada ahora envía `Cache-Control: no-store` en sus respuestas, incluidas respuestas de error y preflight CORS, para evitar almacenamiento HTTP de datos personales.
