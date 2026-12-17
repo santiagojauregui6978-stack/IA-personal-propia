@@ -69,8 +69,8 @@ Se desplegaron y versionaron dos funciones independientes:
 
 ## Validación Android — 2026-12-17
 
-- La compilación Android del commit `aeaed5981c9e9493e256dc524a03c6425c4e689e` terminó en **success** (run `50023428887`).
-- Artefacto generado: `ia-personal-android-debug`, ID `17101770462`, SHA-256 `49989cf53d3c475a43605c45cb76bfee512dbe7a973c9403a56e088ec2ab12fb`.
+- La compilación Android del commit `4badf63cdd9555c7b2ff01634736a21df91ecc20` terminó en **success** (run `50023490729`).
+- Artefacto generado: `ia-personal-android-debug`, ID `17100359976`, SHA-256 `770bf8f158b46d723a586fcacc95f85c5eecc3d656858ce10554e87200352b22`.
 - El artefacto vence el 24-12-2026. Es una compilación de prueba; no está instalada ni probada en el Motorola.
 - La compilación anterior había fallado por una propiedad Kotlin mal nombrada; se corrigió y la nueva compilación terminó correctamente.
 - La pantalla web superó validación JavaScript, build y deploy de GitHub Pages en el run `50023382530`.
