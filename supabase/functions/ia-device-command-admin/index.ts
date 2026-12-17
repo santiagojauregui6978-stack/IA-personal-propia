@@ -55,12 +55,13 @@ Deno.serve(async (req: Request) => {
     const preflight = response(200, { ok: true }, origin);
     return new Response(null, { status: 204, headers: preflight.headers });
   }
-  if (req.method !== "POST") return response(405, { error: "method_not_allowed" }, origin);
+  if (req.method !== "POST" && req.method !== "GET") return response(405, { error: "method_not_allowed" }, origin);
 
   const url = new URL(req.url);
-  if (url.search || !url.pathname.endsWith("/ia-device-command-admin/commands")) {
-    return response(404, { error: "not_found" }, origin);
-  }
+  const statusMatch = url.pathname.match(/\\/ia-device-command-admin\\/commands\\/([0-9a-f-]{36})$/i);
+  const isCreate = req.method === "POST" && url.pathname.endsWith("/ia-device-command-admin/commands");
+  const isStatus = req.method === "GET" && statusMatch && UUID.test(statusMatch[1]);
+  if (url.search || (!isCreate && !isStatus)) return response(404, { error: "not_found" }, origin);
 
   const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
@@ -78,6 +79,33 @@ Deno.serve(async (req: Request) => {
   });
   const { data: userData, error: userError } = await authClient.auth.getUser(token);
   if (userError || !userData.user) return response(401, { error: "unauthorized" }, origin);
+
+  if (isStatus) {
+    const admin = createClient(projectUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await admin.rpc("ia_personal_get_device_command_status", {
+      p_owner_id: userData.user.id,
+      p_command_id: statusMatch![1],
+    });
+    if (error) return response(500, { error: "command_status_lookup_failed" }, origin);
+    const row = Array.isArray(data) ? data[0] : null;
+    if (!row) return response(404, { error: "command_not_found" }, origin);
+    const terminalOrExpired = ["rejected", "completed", "failed", "cancelled"].includes(row.command_status);
+    const effectiveStatus = !terminalOrExpired && new Date(row.expires_at).getTime() <= Date.now()
+      ? "expired" : row.command_status;
+    return response(200, {
+      command_id: row.command_id,
+      status: effectiveStatus,
+      created_at: row.created_at,
+      expires_at: row.expires_at,
+      approved_at: row.approved_at,
+      completed_at: row.completed_at,
+      result_code: row.result_code,
+      result_detail: row.result_detail,
+      device_label: row.device_label,
+    }, origin);
+  }
 
   const declaredLength = Number(req.headers.get("content-length") ?? "0");
   if (Number.isFinite(declaredLength) && declaredLength > 2048) {
