@@ -77,3 +77,10 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Se revisaron en particular las funciones que crean propuestas de memoria, agregan memorias a proyectos, construyen contexto de chat, consultan mensajes, crean tareas y actualizan planes/estados. Las operaciones comprueban la pertenencia de la conversación, proyecto, memoria o tarea al usuario autenticado antes de leer o modificar.
 - No se detectó en esta revisión estática una ruta de memoria/proyectos que omita autenticación o un RPC de esas rutas que opere sin control de propietario. No se hicieron cambios en la base de datos porque no se encontró un defecto concreto que justificara una modificación.
 - Alcance: auditoría de código y definiciones SQL; todavía no equivale a una prueba de aislamiento con dos cuentas reales ni a una prueba HTTP desde Chrome. Esas verificaciones quedan pendientes para cuando el propietario esté disponible.
+
+
+## Autenticación de la aplicación web — 17-12-2026
+- Se revisó la PWA activa versión 15. El navegador utiliza una clave pública de Supabase (publishable key); no se encontró la clave `service_role` ni la clave privada de Groq en el HTML/JavaScript entregado.
+- El cliente obtiene la sesión de Supabase Auth y envía el access token como `Authorization: Bearer` en las llamadas a la API privada y a las funciones administrativas del dispositivo. Si no hay sesión, las funciones cliente no envían la operación.
+- El inicio de sesión usa correo y contraseña mediante Supabase Auth. El botón «Crear mi cuenta» sigue presente y llama a `signUp`; la configuración global de altas no puede confirmarse desde esta inspección de código. No se cambió esa configuración.
+- La revisión fue estática de la fuente activa. Falta validar en Chrome/Android el inicio de sesión, persistencia/renovación de sesión, cierre de sesión y respuestas HTTP reales.
