@@ -60,6 +60,10 @@ No debe limitarse a responder preguntas ni afirmar que ejecutó acciones que no 
 **Límites de memoria automática:** máximo 2 propuestas por mensaje; solo afirmaciones explícitas del usuario; las preguntas y las inferencias no se guardan como hechos; la extracción excluye secretos y categorías sensibles; cualquier propuesta queda pendiente de aprobación. Si falla la extracción, la respuesta normal del chat no se bloquea.
 
 ### Fase 2 — Producción de trabajo
+- [x] Incorporar una primera pantalla de Taller de archivos con descarga local de CSV, Markdown y TXT; no transmite el contenido a terceros.
+- [ ] Ampliar a Excel (XLSX), PDF y documentos DOCX con pruebas de apertura y compatibilidad móvil.
+- [ ] Integrar el chat con el generador para que la IA prepare archivos a partir de presupuestos, catálogos, informes y listas de cortes.
+- [ ] Guardar archivos en Supabase Storage con permisos privados y enlaces temporales.
 - Generar y descargar planillas Excel, CSV, PDF y documentos.
 - Generar imágenes mediante un proveedor de imágenes separado del modelo conversacional.
 - Guardar archivos en Supabase Storage con permisos privados y enlaces temporales.
