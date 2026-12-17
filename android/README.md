@@ -54,9 +54,21 @@ No se implementa servicio de accesibilidad ni control oculto de otras aplicacion
 - Disponible hasta el 24-12-2026.
 - La compilación no sustituye la prueba real en el Motorola. No se instaló todavía.
 
+## Auditoría estática del flujo de órdenes — 2026-12-17
+
+- El cliente envía `POST` en verificación, consulta y actualización de estado; no utiliza `GET` para rutas firmadas.
+- El servidor activo `ia-device-auth` v6 responde 405 a métodos distintos de POST (salvo OPTIONS de preflight). La fuente activa confirma SHA-256 `f05e72d08e870f234dc3e448888eafde4e5590528d0576a71e7ae96354e302e8`.
+- La consulta obtiene una concesión temporal; la confirmación local ocurre antes de pasar a `approved` y luego `executing`.
+- La base de datos valida el dispositivo activo, token de concesión, vencimiento de la concesión y vencimiento de la orden en cada transición.
+- Las transiciones admitidas son estrictas: `awaiting_confirmation` → `approved` o `rejected`; `approved` → `executing`; `executing` → `completed` o `failed`.
+- Una orden vencida o con concesión inválida se rechaza. Una orden que ya pasó a `executing` no se vuelve a reclamar automáticamente; esto evita repetir una acción si se pierde la respuesta de red.
+- Si se pierde conexión entre registrar `executing` e iniciar la pantalla, la orden puede quedar sin resultado final, pero no se reejecuta automáticamente. Es un comportamiento conservador y seguro; deberá tratarse en una futura interfaz de recuperación, sin reintento ciego.
+- La ejecución local vuelve a validar tipo y contenido exacto del payload y solo usa destinos Android enumerados. No acepta comandos, URLs ni componentes arbitrarios.
+- Revisión estática sin defectos críticos detectados en el flujo examinado. No sustituye pruebas reales de red, expiración ni dispositivo físico.
+
 ## Próximos pasos
 
-1. Revisar de forma estática el flujo de expiración y errores del cliente.
-2. Confirmar que la compilación final corresponde al código revisado.
-3. Cuando el usuario esté disponible, realizar una prueba controlada de vínculo y de una orden inocua, con confirmación visible.
+1. Realizar pruebas controladas de vínculo y verificación desde el Motorola cuando el usuario esté disponible.
+2. Probar una orden inocua con confirmación visible y comprobar su estado final en el servidor.
+3. Revisar experiencia de voz/PWA y sesión autenticada desde Chrome real.
 4. No habilitar servicios de fondo, accesibilidad ni permisos especiales sin diseño y consentimiento explícitos.
