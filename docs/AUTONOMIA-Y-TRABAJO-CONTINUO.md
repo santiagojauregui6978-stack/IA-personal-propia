@@ -62,6 +62,7 @@ No debe limitarse a responder preguntas ni afirmar que ejecutó acciones que no 
 ### Fase 2 — Producción de trabajo
 - [x] Incorporar una primera pantalla de Taller de archivos con descarga local de CSV, Markdown y TXT; no transmite el contenido a terceros.
 - [x] Añadir creación de libros Excel XLSX en el navegador con SheetJS; procesa el contenido localmente y descarga el archivo al dispositivo.
+- [ ] Incorporar generación de PDF con paginado automático y soporte completo de caracteres españoles mediante fuente incrustada.
 - [ ] Ampliar a Excel (XLSX), PDF y documentos DOCX con pruebas de apertura y compatibilidad móvil.
 - [ ] Integrar el chat con el generador para que la IA prepare archivos a partir de presupuestos, catálogos, informes y listas de cortes.
 - [ ] Guardar archivos en Supabase Storage con permisos privados y enlaces temporales.
