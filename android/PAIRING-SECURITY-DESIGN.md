@@ -1,7 +1,7 @@
 # Emparejamiento seguro del teléfono — diseño técnico
 
 Fecha: 2026-12-17
-Estado: backend implementado y desplegado; pendiente de prueba funcional de extremo a extremo con un teléfono real.
+Estado: backend y cliente Android implementados y desplegados/compilados; pendiente de prueba funcional de extremo a extremo con un teléfono real.
 
 ## Objetivo
 
@@ -28,7 +28,7 @@ Este módulo forma parte de IA Personal Propia. No es un proyecto separado.
 2. La interfaz solicita al backend una sesión de emparejamiento. El backend genera un código aleatorio de alta entropía, guarda solo su hash, lo vincula al usuario autenticado y le asigna vencimiento breve (objetivo: 5 minutos).
 3. Android genera una clave ECDSA P-256 en Android Keystore y muestra una pantalla para introducir el código.
 4. Android envía el código y la clave pública al endpoint de emparejamiento por HTTPS.
-5. El backend valida el hash, el vencimiento, el estado no utilizado y los límites de intentos; consume el código atómicamente y crea el dispositivo asociado al propietario.
+5. El backend valida el hash, el vencimiento y el estado no utilizado; consume el código atómicamente y crea el dispositivo asociado al propietario. No se debe afirmar que existe un límite de intentos o de frecuencia en el endpoint público de inscripción: ese control queda pendiente de implementar y verificar.
 6. Android recibe solo el identificador público del dispositivo y la confirmación de emparejamiento. La clave privada permanece en Android Keystore.
 7. La web muestra el nuevo dispositivo y permite revocarlo.
 
@@ -102,9 +102,9 @@ Verificación de base de datos:
 
 Mantener separadas las rutas administrativas autenticadas y el intercambio inicial del teléfono:
 
-1. `ia-device-pairing-admin` v1 (`verify_jwt=true`): desplegada. Verifica sesión Supabase del propietario; emite código aleatorio de 32 bytes con vencimiento de 5 minutos, almacena solo SHA-256, lista dispositivos y revoca por `device_id + owner_id`. Devuelve el código en claro una sola vez al navegador autorizado.
+1. `ia-device-pairing-admin` v2 (`verify_jwt=true`): desplegada. Verifica sesión Supabase del propietario; emite código aleatorio de 32 bytes con vencimiento de 5 minutos, almacena solo SHA-256, lista dispositivos y revoca por `device_id + owner_id`. Devuelve el código en claro una sola vez al navegador autorizado.
 2. `ia-device-enroll` v1 (`verify_jwt=false`): desplegada. Endpoint público mínimo para el primer vínculo. Acepta solo código, clave pública SPKI y etiqueta; valida tamaño y formato, calcula hashes y llama a `ia_personal_consume_device_pairing` con cliente de backend. No acepta ni confía en `owner_id`; responde solo con `device_id`, nunca con el identificador del propietario.
-3. Los endpoints de órdenes firmadas siguen sin implementar; se diseñarán aparte después de completar las pruebas del vínculo. Deben verificar firma, vigencia, dispositivo activo y nonce antes de cualquier acción.
+3. Los endpoints de órdenes firmadas ya están implementados: `ia-device-auth` v5 verifica firma, vigencia, dispositivo activo y nonce antes de aceptar verificación, consulta manual o actualización de estado. El flujo de órdenes sigue pendiente de prueba funcional con un dispositivo real.
 
 El código de 32 bytes tiene alta entropía y dura solo 5 minutos. Las dos funciones están desplegadas, pero todavía no se probó una emisión real con sesión autenticada ni un intercambio desde Android; no se emitieron códigos ni se vinculó ningún dispositivo. El endpoint de inscripción debe limitar el tamaño del cuerpo, responder con errores genéricos, no registrar códigos ni claves, y aplicar controles antiabuso. La ausencia de JWT en ese endpoint se compensa exclusivamente con el desafío de un solo uso y su consumo atómico; no habilita órdenes remotas.
 
