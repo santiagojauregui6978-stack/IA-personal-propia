@@ -199,3 +199,15 @@ Prioridad de implementación:
 
 ### Estado
 Este requisito queda incorporado a la arquitectura y a la hoja de ruta, pero **todavía no está implementado**. La app web actual no tiene control general del teléfono. El próximo trabajo específico es diseñar y construir el componente Android nativo, empezando por abrir aplicaciones y ejecutar acciones del sistema seguras. No activar automatizaciones amplias ni solicitar permisos de accesibilidad hasta tener una implementación explicada, limitada y probada.
+
+
+### Primera base Android y compilación de prueba — 2026-12-17
+
+- Se creó la rama aislada `android-companion-foundation` con una aplicación nativa Kotlin, independiente de la PWA.
+- La primera compilación detectó incompatibilidad de destinos JVM (Java 1.8 frente a Kotlin 17); se alinearon ambos a JVM 17.
+- La compilación posterior terminó correctamente y produjo el artefacto temporal `ia-personal-android-debug` (run 49957512884; SHA-256 `8c8ec4b6987a48f8d6c4e989ed07335496722659be1ec79319f06adafea89cd2`). El artefacto expira a los siete días y aún no se ha instalado ni probado en un teléfono.
+- La pantalla Android de prueba contiene accesos manuales a WhatsApp, Chrome, cámara, ajustes Bluetooth, ajustes generales y alarmas.
+- Endurecimiento preventivo: se retiró la recepción de enlaces externos sin autenticar. La app no acepta órdenes remotas todavía; el control desde la IA se habilitará solo después de diseñar emparejamiento autenticado, expiración de órdenes, permisos mínimos y bitácora.
+- La compilación debe repetirse tras ese endurecimiento antes de considerar distribuible el APK.
+
+**Próxima etapa:** implementar el emparejamiento seguro del dispositivo con la cuenta de IA Personal Propia y definir el canal de órdenes autenticadas. No incluir claves de servidor ni credenciales del propietario en el APK.
