@@ -89,7 +89,7 @@ Se desplegaron y versionaron dos funciones independientes:
 - Contrato documentado en `android/DEVICE-REQUEST-PROTOCOL.md` (rama `android-companion-foundation`).
 - Define ECDSA P-256/SHA-256, canonicalización exacta, timestamp, nonce aleatorio, verificación del dispositivo activo y rechazo de repeticiones.
 - Se añadió `DeviceRequestSigner.kt`: obtiene la clave privada no exportable de Android Keystore, firma una solicitud canonicalizada y convierte la firma DER a formato raw de 64 bytes para Web Crypto.
-- `ia-device-auth` v1, `verify_jwt=false`: endpoint con autenticación propia; valida UUID, timestamp de ±60 segundos, nonce de 32 bytes, firma ECDSA P-256, clave de dispositivo activo y registra el nonce solo después de verificar la firma. No devuelve propietario ni permite acciones.
+- `ia-device-auth` v1, `verify_jwt=false`: endpoint con autenticación propia; valida UUID, timestamp de ±60 segundos, nonce de 32 bytes, firma ECDSA P-256, clave de dispositivo activo y registra el nonce solo después de verificar la firma. Solo admite cuerpo vacío en esta primera prueba. No devuelve propietario ni permite acciones.
 - La app Android incorpora el botón «Verificar identidad del teléfono» que firma un POST vacío a `/verify` y muestra el resultado. No ejecuta órdenes remotas.
 - La compilación automática valida esta integración Kotlin. La verificación criptográfica real requiere emparejar e instalar la app en el Motorola.
 
