@@ -58,7 +58,7 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 
 ## Respuestas privadas sin caché — 17-12-2026
 - La API autenticada ahora envía `Cache-Control: no-store` en sus respuestas, incluidas respuestas de error y preflight CORS, para evitar almacenamiento HTTP de datos personales.
-- Desplegada `ia-personal-api` versión 26, con `verify_jwt=true`.
+- Desplegada `ia-personal-api` versión 27, con `verify_jwt=true`.
 - Se recuperó la fuente desplegada y se verificó que coincide exactamente con GitHub; también se confirmó que conserva la validación del usuario y el límite de 20 respuestas por minuto.
 - Verificación estática completada. Todavía falta una prueba HTTP/navegador real con sesión del propietario.
 
@@ -67,3 +67,13 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - El límite coincide con el máximo de caracteres que el chat incorpora por mensaje al contexto del modelo; evita almacenar mensajes enormes que luego se procesarían solo parcialmente.
 - Desplegada `ia-personal-api` versión 27 con JWT obligatorio. Se verificó que la fuente activa coincide exactamente con GitHub y conserva `Cache-Control: no-store`.
 - La validación fue estática; no se envió un mensaje de prueba ni se consumió cuota del modelo.
+
+
+## Auditoría de aislamiento de memoria y proyectos — 17-12-2026
+- Se revisó la fuente activa de `ia-personal-api` versión 27: las rutas de conversaciones, memoria, propuestas, proyectos, tareas y contexto utilizan funciones RPC; la API no consulta directamente esas tablas.
+- Se comprobó que las rutas se procesan después de validar el token Bearer con Supabase Auth. La función mantiene `verify_jwt=true`.
+- Se revisaron las funciones RPC utilizadas por la API: las funciones encontradas son `SECURITY INVOKER`, no permiten `EXECUTE` al rol `anon`, requieren identidad autenticada y aplican filtros/validaciones de propiedad mediante `auth.uid()` y `owner_id`.
+- Se verificaron las nueve tablas privadas de conversaciones, mensajes, memorias, propuestas, proyectos, memorias de proyecto, eventos, tareas y eventos de tareas: todas tienen RLS habilitado y políticas de propietario con `auth.uid() = owner_id`; las políticas de modificación también verifican el propietario con `WITH CHECK`.
+- Se revisaron en particular las funciones que crean propuestas de memoria, agregan memorias a proyectos, construyen contexto de chat, consultan mensajes, crean tareas y actualizan planes/estados. Las operaciones comprueban la pertenencia de la conversación, proyecto, memoria o tarea al usuario autenticado antes de leer o modificar.
+- No se detectó en esta revisión estática una ruta de memoria/proyectos que omita autenticación o un RPC de esas rutas que opere sin control de propietario. No se hicieron cambios en la base de datos porque no se encontró un defecto concreto que justificara una modificación.
+- Alcance: auditoría de código y definiciones SQL; todavía no equivale a una prueba de aislamiento con dos cuentas reales ni a una prueba HTTP desde Chrome. Esas verificaciones quedan pendientes para cuando el propietario esté disponible.
