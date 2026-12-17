@@ -228,3 +228,10 @@ Verificación: la función está activa en versión 3; se confirmó RLS, ausenci
 
 
 Prueba controlada de la RPC: dentro de una transacción revertida se simularon 11 solicitudes con un identificador ficticio; las primeras 10 fueron permitidas y la número 11 fue bloqueada con un tiempo de espera positivo. La transacción se revirtió y se comprobó que no quedó ninguna fila de prueba. No se llamó al endpoint público ni se generaron códigos o dispositivos.
+
+
+## Afinado de índices y asesores — 2026-12-17
+
+Se aplicó y registró la migración `20261217153000_index_device_owner_foreign_keys.sql`, que agrega índices compuestos para las claves foráneas `(device_id, owner_id)` de `private.device_commands` y `private.device_request_nonces`. La revisión posterior de asesores dejó de señalar esas dos claves foráneas como no indexadas (los hallazgos generales restantes corresponden a otras tablas del proyecto). No se eliminaron índices existentes.
+
+Los avisos de seguridad restantes siguen siendo los ya conocidos: RLS sin políticas en tablas privadas (modelo de denegación por defecto intencional), `pg_net` instalado en `public` y protección de contraseñas filtradas desactivada. No se modificaron porque requieren análisis separado y no son necesarios para el vínculo Android.
