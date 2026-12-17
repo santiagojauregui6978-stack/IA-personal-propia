@@ -148,3 +148,9 @@ Estos recuerdos iniciales se guardan como confirmados y con fuente identificada 
 - Service worker actualizado a caché v11.
 
 **Pendiente de validación funcional:** comprobar con una sesión autenticada en la app que se pueda guardar el plan, crear una tarea, cambiar su estado y ver el movimiento en la bitácora. La API y el esquema se verifican desde el proyecto; no se han usado credenciales del propietario ni se ha afirmado una prueba móvil que todavía no se hizo.
+
+### Continuidad de tareas en el razonamiento de la IA
+
+El contexto de proyecto entregado al modelo ahora incluye sus tareas y estados. El prompt exige distinguir pendientes, en marcha, pausadas y completadas, no afirmar que algo está terminado sin que su estado lo confirme y respetar prioridades y tareas existentes. La Edge Function quedó en versión 18.
+
+Se corrigió además la inicialización de la pantalla de proyecto para que use los nuevos campos editables del plan, sin referencias a los rótulos anteriores.
