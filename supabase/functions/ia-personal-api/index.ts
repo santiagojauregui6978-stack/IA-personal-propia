@@ -378,6 +378,17 @@ Deno.serve(async (req: Request) => {
       });
       const { data: history, error: historyError } = await supabase.rpc("ia_personal_list_messages", { p_conversation_id: parts[1] });
       if (historyError) return reply(400, { error: "history_load_failed" });
+      const retryUserMessage = [...(history ?? [])].reverse().find((m: {id?:string;role:string}) => m.role === "user");
+      const retryRequestId = typeof retryUserMessage?.id === "string" && validUuid(retryUserMessage.id) ? retryUserMessage.id : null;
+      if (retryRequestId) {
+        const { data: priorReply, error: priorReplyError } = await supabase.rpc("ia_personal_get_assistant_message_for_request", {
+          p_conversation_id: parts[1], p_request_id: retryRequestId,
+        });
+        if (priorReplyError) return reply(503, { error: "reply_recovery_unavailable", message: "No pude verificar si la respuesta anterior ya se guardó. No voy a generar otra para evitar duplicados." });
+        if (Array.isArray(priorReply) && priorReply[0]) {
+          return reply(200, { reply: priorReply[0].content, model: Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-20b", message: priorReply[0], replayed: true });
+        }
+      }
       const { data: persistentContext, error: contextError } = await supabase.rpc("ia_personal_get_chat_context", { p_conversation_id: parts[1] });
       if (contextError || !persistentContext) return reply(500, {
         error: "context_retrieval_failed",
@@ -640,7 +651,7 @@ Deno.serve(async (req: Request) => {
       const answer = assistantMessage?.content?.trim();
       if (typeof answer !== "string" || !answer) return reply(502, { error: "empty_model_response" });
       const { data: saved, error: saveError } = await supabase.rpc("ia_personal_add_assistant_message", {
-        p_conversation_id: parts[1], p_content: answer,
+        p_conversation_id: parts[1], p_content: answer, p_request_id: actionRequestId,
       });
       if (saveError) return reply(500, { error: "assistant_save_failed", message: "La respuesta llegó, pero no se pudo guardar en el historial." });
       // Memory suggestions are best-effort: never block the chat reply if extraction fails.
