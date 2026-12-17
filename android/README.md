@@ -45,4 +45,4 @@ No se implementa servicio de accesibilidad ni control oculto de otras aplicacion
 
 ## Estado de compilación
 
-La compilación más reciente con la interfaz de órdenes aún debe repetirse. Un intento previo falló por respuestas HTTP 429 del repositorio Maven, no por un error Kotlin confirmado. No instalar hasta disponer de un APK compilado correctamente y revisar el flujo en el Motorola.
+La versión con consulta manual y confirmación local compiló correctamente en GitHub Actions (run `50026852169`). Artefacto `ia-personal-android-debug`, ID `17102409619`, SHA-256 `590313381abe46221001a45877eb223f6a2fe161e9bbd977edf0c07f17f9e998`, disponible hasta el 24-12-2026. La compilación confirma el código, pero no sustituye la prueba real en el Motorola. No se instaló todavía.
