@@ -91,3 +91,19 @@ No debe limitarse a responder preguntas ni afirmar que ejecutó acciones que no 
 
 ## Regla de honestidad operativa
 La IA debe distinguir claramente entre: información que recuerda, información que acaba de consultar, archivos que realmente creó, tareas que ejecutó y acciones que requieren autorización. Nunca debe afirmar que hizo algo si no hay resultado verificable.
+
+## Memoria permanente por proyecto — base de datos creada 2026-12-16
+
+Se creó y verificó la primera capa de memoria separada por proyecto en el esquema privado de Supabase:
+
+- `private.projects`: identidad del proyecto, propietario, estado, descripción, situación actual y próximo paso.
+- `private.project_memory_entries`: recuerdos tipados por proyecto: hechos, decisiones, requisitos, avances, bloqueos, próximos pasos, correcciones y referencias. Cada registro conserva evidencia, fuente, confianza, estado de verificación, fecha y relación opcional con el recuerdo que reemplaza.
+- `private.project_events`: bitácora cronológica de creación, decisiones, cambios, hitos, pruebas, publicaciones, errores, pausas y reanudaciones.
+
+Las tres tablas tienen RLS habilitado, políticas de aislamiento por propietario con `(select auth.uid())`, claves foráneas compuestas que impiden asociar recuerdos o eventos al proyecto de otro propietario, índices para recuperar el contexto por proyecto y permisos limitados al rol autenticado. La migración `project_scoped_memory_foundation` se aplicó correctamente y se verificó la existencia de las tres tablas y sus políticas.
+
+**Estado de esta etapa:** la estructura persistente ya existe en la base de datos; todavía falta conectar la API de IA para recuperar y actualizar esta memoria automáticamente, crear la pantalla de Proyectos y cargar los proyectos iniciales con sus decisiones confirmadas. No declarar la memoria por proyecto operativa en la conversación hasta completar esa integración y probarla.
+
+**Regla de calidad de memoria:** las decisiones confirmadas no se sobrescriben silenciosamente; los cambios se registran como nuevos eventos/entradas y pueden marcar el recuerdo anterior como reemplazado. Las inferencias deben quedar diferenciadas de hechos confirmados. La IA debe recuperar primero el resumen vigente, las decisiones activas, requisitos, bloqueos y último próximo paso del proyecto antes de trabajar.
+
+**Verificación de seguridad:** los avisos actuales de Supabase siguen incluyendo la protección de contraseñas filtradas desactivada, tres políticas antiguas de `private.memory_proposals` que pueden optimizarse y `pg_net` en el esquema `public`. Las tablas nuevas no agregaron avisos de RLS de inicialización; los avisos existentes no se consideran resueltos.
