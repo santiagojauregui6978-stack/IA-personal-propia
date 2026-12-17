@@ -122,7 +122,7 @@ Se incorporó a `MainActivity.kt`:
 
 La web tiene una pantalla Teléfono para emitir el código, copiarlo, listar dispositivos y revocar un dispositivo. El código se muestra solo en la sesión actual del navegador.
 
-Estado de validación: los cambios están guardados; la compilación Android del commit `014a3cc94678faf9f84fff1b638c30ec1d670593` sigue en curso (run `50023146346`). La publicación web más reciente también está pendiente. Todavía no se instaló ni probó en el Motorola y no se ha realizado un emparejamiento real.
+Estado de validación: el primer build detectó una propiedad Kotlin incorrecta (`singleLine`); se corrigió a `isSingleLine` en el commit `aeaed5981c9e9493e256dc524a03c6425c4e689e`. La compilación del commit anterior falló por ese único error reportado; el build de validación posterior está en curso. La pantalla web superó la validación JavaScript y el build de Pages; su deploy está en cola. Todavía no se instaló ni probó en el Motorola y no se ha realizado un emparejamiento real.
 
 ## Estado verificado al iniciar este diseño
 
