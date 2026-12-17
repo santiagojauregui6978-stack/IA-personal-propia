@@ -46,7 +46,7 @@ El código de emparejamiento no es una contraseña permanente ni se reutiliza pa
 ## Separación de endpoints y secretos
 
 - Mantener ia-personal-api con verify_jwt=true para el uso normal autenticado desde la web.
-- El endpoint separado `ia-device-auth` ya está desplegado con `verify_jwt=false`; cada ruta operativa exige firma ECDSA válida, dispositivo activo, timestamp vigente y nonce único. El endpoint público de inscripción `ia-device-enroll` también usa `verify_jwt=false`, pero solo acepta un código de un solo uso y una clave pública; el límite de frecuencia y los controles antiabuso adicionales siguen pendientes.
+- El endpoint separado `ia-device-auth` ya está desplegado con `verify_jwt=false`; cada ruta operativa exige firma ECDSA válida, dispositivo activo, timestamp vigente y nonce único. El endpoint público de inscripción `ia-device-enroll` también usa `verify_jwt=false`, pero solo acepta un código de un solo uso y una clave pública; el límite de frecuencia por IP ya está implementado; las defensas contra automatización distribuida siguen siendo una mejora futura.
 - El secreto service-role, si se necesita para operaciones internas, permanece únicamente en secretos de Edge Functions. Nunca se incorpora al APK, a index.html, a GitHub ni a logs.
 - No aceptar enlaces profundos con órdenes, tokens persistentes en URLs ni comandos externos sin autenticación.
 
@@ -69,7 +69,7 @@ La versión base no necesita permisos de contactos, SMS, micrófono, archivos ge
 2. Crear tablas privadas, índices, políticas y funciones atómicas de emparejamiento/revocación.
 3. Implementar emisión de código desde la web autenticada.
 4. Implementar generación/almacenamiento de claves en Android Keystore y pantalla para introducir el código.
-5. Implementar el endpoint de intercambio con consumo atómico (completado); añadir y verificar controles de frecuencia/antiabuso.
+5. Implementar el endpoint de intercambio con consumo atómico y límite de frecuencia por IP (completado); evaluar defensas adicionales contra automatización distribuida.
 6. Implementar firma de solicitudes, protección contra repetición y revocación (completado en código y backend).
 7. Probar con un dispositivo real y una sesión autenticada, sin compartir credenciales (pendiente).
 8. Mantener las órdenes remotas de bajo riesgo con confirmación local; ampliar capacidades solo después de pruebas y revisión específicas.
@@ -106,7 +106,7 @@ Mantener separadas las rutas administrativas autenticadas y el intercambio inici
 2. `ia-device-enroll` v1 (`verify_jwt=false`): desplegada. Endpoint público mínimo para el primer vínculo. Acepta solo código, clave pública SPKI y etiqueta; valida tamaño y formato, calcula hashes y llama a `ia_personal_consume_device_pairing` con cliente de backend. No acepta ni confía en `owner_id`; responde solo con `device_id`, nunca con el identificador del propietario.
 3. Los endpoints de órdenes firmadas ya están implementados: `ia-device-auth` v5 verifica firma, vigencia, dispositivo activo y nonce antes de aceptar verificación, consulta manual o actualización de estado. El flujo de órdenes sigue pendiente de prueba funcional con un dispositivo real.
 
-El código de 32 bytes tiene alta entropía y dura solo 5 minutos. Las dos funciones están desplegadas, pero todavía no se probó una emisión real con sesión autenticada ni un intercambio desde Android; no se emitieron códigos ni se vinculó ningún dispositivo. El endpoint de inscripción debe limitar el tamaño del cuerpo, responder con errores genéricos, no registrar códigos ni claves, y aplicar controles antiabuso. La ausencia de JWT en ese endpoint se compensa exclusivamente con el desafío de un solo uso y su consumo atómico; no habilita órdenes remotas.
+El código de 32 bytes tiene alta entropía y dura solo 5 minutos. Las dos funciones están desplegadas, pero todavía no se probó una emisión real con sesión autenticada ni un intercambio desde Android; no se emitieron códigos ni se vinculó ningún dispositivo. El endpoint de inscripción limita el tamaño del cuerpo, responde con errores genéricos, no registra códigos ni claves y aplica 10 solicitudes por IP cada 10 minutos. La ausencia de JWT en ese endpoint se compensa con el desafío de un solo uso, el consumo atómico y el límite de frecuencia; no habilita órdenes remotas. El límite por IP no sustituye defensas contra automatización distribuida.
 
 
 ## Cliente Android — implementación inicial
