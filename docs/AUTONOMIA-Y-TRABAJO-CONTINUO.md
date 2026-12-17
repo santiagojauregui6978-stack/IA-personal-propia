@@ -1,48 +1,81 @@
 # Autonomía y trabajo continuo — IA Personal Propia
 
-## Objetivo del producto
-IA Personal Propia debe funcionar como asistente privado del propietario, no como un chat que espera una instrucción nueva para cada paso. Debe conservar contexto, planificar, ejecutar tareas autorizadas, registrar avances y retomar trabajos interrumpidos.
+## Objetivo
+IA Personal Propia es el asistente privado y cerebro operativo de la empresa del propietario. Debe conversar por voz o texto, conservar contexto entre sesiones, planificar objetivos, crear archivos, usar herramientas autorizadas, registrar avances y retomar trabajos interrumpidos.
+
+No debe limitarse a responder preguntas ni afirmar que ejecutó acciones que no realizó.
 
 ## Estado técnico verificado — 2026-12-16
-- Proyecto Supabase existente: `IA Personal Propia`, región `sa-east-1`, estado `ACTIVE_HEALTHY`, organización en plan Free.
-- Base de datos aproximada: 11 MB; seis tablas privadas; sin buckets de Storage.
-- Ya existen tablas privadas para `memories`, `memory_proposals`, `tasks`, `task_events`, `conversations` y `conversation_messages`.
-- Las funciones RPC de conversación, tareas y memoria quedaron en modo `SECURITY INVOKER`, con privilegios mínimos y RLS por propietario; se verificó que desaparecieron los avisos de funciones `SECURITY DEFINER` ejecutables por usuarios autenticados.
-- Se añadieron funciones RPC autenticadas para listar/crear tareas, cambiar su estado y aprobar/rechazar propuestas de memoria.
-- La API autenticada `ia-personal-api` está desplegada y preparada para Groq. Se corrigió el enrutamiento de endpoints y se añadieron operaciones autenticadas para tareas y revisión de propuestas de memoria.
-- La interfaz `ia-personal-web` está desplegada en versión 9. Se corrigió un error de sintaxis JavaScript, se añadió el alta de cuenta por correo y una pantalla básica para crear/terminar tareas y revisar propuestas de memoria.
-- Hay una cuenta registrada en Supabase; se debe probar el acceso con esa cuenta existente, sin crear otra innecesariamente.
-- La clave privada `GROQ_API_KEY` todavía debe cargarse en Supabase. Sin ella no hay respuestas reales del modelo.
-- El trabajador `ia-personal-worker` está desplegado (versión 1). Solo procesa una tarea por ciclo, guarda el avance y puede continuar cada 15 minutos; no realiza acciones externas sin herramientas.
-- Las extensiones `pg_cron` y `pg_net` están instaladas. El trabajo programado `ia-personal-worker` existe pero permanece pausado (`active=false`) hasta que el propietario configure Groq y se complete la prueba.
-- La URL del proyecto, la clave publicable y un token interno aleatorio del trabajador están guardados en Supabase Vault; el token no se expone en el cliente ni en GitHub.
-- No se ha habilitado facturación ni un proveedor pago.
+
+### Infraestructura
+- Proyecto Supabase: `IA Personal Propia`, región `sa-east-1`, estado `ACTIVE_HEALTHY`, plan de organización Free.
+- Repositorio GitHub Pages: `santiagojauregui6978-stack/IA-personal-propia`.
+- Aplicación web: `https://santiagojauregui6978-stack.github.io/IA-personal-propia/`.
+- Último despliegue frontend verificado: GitHub Actions run 20, resultado `success`, commit `403267b55dc8cf01105dc338508758cb31afa34d`.
+- La interfaz tiene pantallas separadas para Chat, Historial, Tareas y Memorias.
+- El selector de respuesta de IA ofrece Escribir, Hablar y Automático. En Automático responde con voz cuando el mensaje se dictó por micrófono y con texto cuando se escribió.
+
+### Motor y contexto
+- Edge Function `ia-personal-api`: activa, versión 10, exige JWT.
+- Proveedor de lenguaje: Groq; modelo predeterminado `openai/gpt-oss-20b`. La clave privada se guarda como secreto de Supabase, nunca en frontend ni GitHub.
+- El chat conserva el historial de la conversación actual.
+- Nueva RPC `ia_personal_get_chat_context`, `SECURITY INVOKER`, con control por propietario y ejecución concedida a `authenticated`. Recupera hasta 12 memorias aprobadas, hasta 4 conversaciones anteriores con sus 2 mensajes más recientes y hasta 8 tareas activas o pausadas.
+- La API v10 recupera ese contexto antes de generar cada respuesta. Si falla la recuperación, devuelve un error explícito en lugar de fingir que recuerda.
+- La RPC fue probada con el rol `authenticated` y el propietario de una conversación real. En esa prueba recuperó mensajes de conversaciones anteriores.
+- La memoria aprobada todavía no tiene registros; la recuperación entre conversaciones ya está preparada, pero falta desarrollar la extracción y propuesta automática de recuerdos estables.
+
+### Datos y seguridad
+- Tablas privadas con RLS por propietario: `memories`, `memory_proposals`, `tasks`, `task_events`, `conversations` y `conversation_messages`.
+- Las RPC de usuario para conversaciones, mensajes, tareas y decisiones de memoria operan como `SECURITY INVOKER`. Las tres RPC internas del trabajador siguen siendo `SECURITY DEFINER` y deben mantenerse limitadas a la validación del secreto, toma de tareas y registro del paso.
+- No hay que exponer claves de servicio, claves de Groq ni el secreto del trabajador en el cliente o en el repositorio.
+- Advertencias pendientes de Supabase: protección contra contraseñas filtradas desactivada; tres políticas de `memory_proposals` pueden optimizarse con `(select auth.uid())`; extensión `pg_net` instalada en `public`. Revisar y corregir con cuidado, sin cambios destructivos.
+
+### Trabajador autónomo
+- Edge Function `ia-personal-worker`: activa, versión 2.
+- Puede tomar una tarea, consultar memorias aprobadas, ejecutar un paso de análisis o planificación, guardar progreso y reprogramar el siguiente paso.
+- No dispone todavía de herramientas para navegar sitios, enviar mensajes, publicar, comprar ni modificar servicios externos.
+- El cron `ia-personal-worker` está configurado cada 15 minutos, pero permanece pausado (`active=false`). No activarlo hasta completar pruebas de extremo a extremo, controles de consumo y recuperación de errores.
 
 ## Diseño de autonomía
-1. **Memoria persistente:** separar declaraciones del usuario, inferencias de IA, fuentes externas y decisiones del sistema. Mantener estado de verificación y evidencia. Las propuestas de memoria se guardan como propuestas y se consolidan según las reglas de confianza configuradas.
-2. **Planificador:** convertir objetivos en tareas pequeñas, con prioridad, dependencias, fechas, estado y resultado esperado. Guardar cada transición en `task_events`.
-3. **Trabajador en la nube:** un proceso programado consulta tareas pendientes, recupera contexto pertinente, ejecuta un paso acotado, guarda el resultado y agenda el siguiente paso. Debe poder reanudar después de errores o interrupciones.
-4. **Supervisión:** mostrar qué está haciendo, qué terminó, qué está bloqueado, qué necesita del propietario y cuánto consumo aproximado genera.
-5. **Trabajo proactivo:** cuando haya tareas autorizadas, puede continuar sin que el propietario tenga que escribir «continuá». Si no hay trabajo pendiente, espera al próximo ciclo y no consume tokens innecesariamente.
-6. **Voz y texto:** ambas interfaces usan la misma identidad, memoria, conversaciones y tareas. La voz usa el micrófono y la salida de audio activa de Android o Bluetooth cuando el navegador lo permita.
+1. **Memoria fiable:** separar hechos expresados por el propietario, inferencias, fuentes externas y decisiones del sistema. Guardar evidencia, fecha, confianza y estado de verificación. Proponer recuerdos; no convertir inferencias sensibles en hechos.
+2. **Contexto inteligente:** recuperar solo información pertinente y reciente, además de preferencias estables y tareas activas. Respetar límites de longitud y aislamiento por propietario.
+3. **Planificador:** convertir objetivos en tareas pequeñas con prioridad, dependencias, fechas, estado y resultado esperado. Registrar transiciones en `task_events`.
+4. **Herramientas:** incorporar capacidades explícitas y verificables para investigar, calcular, generar imágenes, crear XLSX/PDF/DOCX/CSV y gestionar datos comerciales.
+5. **Trabajador:** procesar tareas en ciclos acotados, guardar cada avance y continuar tras interrupciones. No consumir tokens cuando no haya trabajo pendiente.
+6. **Panel de control:** mostrar actividad, resultados, bloqueos, permisos, uso estimado y errores.
+7. **Voz y texto:** una sola identidad, memoria, conversaciones y tareas compartidas. El usuario elige si la IA responde escribiendo, hablando o automáticamente.
 
-## Modo propietario
-- El propietario puede autorizar un nivel amplio de autonomía sobre sus propios datos, proyectos y tareas.
-- Puede permitir que la IA investigue, organice, redacte, prepare archivos, programe tareas y ejecute cambios reversibles dentro de los servicios conectados.
-- Mantener confirmación antes de compras, pagos, compromisos económicos, envíos externos, publicación pública, borrado irreversible, cambios de seguridad o acciones que afecten a terceros.
-- No eludir autenticación, permisos de proveedores, leyes ni salvaguardas de seguridad. «Menos restricciones» significa menos confirmaciones innecesarias, no acceso ilimitado ni acciones ocultas.
+## Hoja de ruta de construcción
 
-## Qué significa «trabajar todo el tiempo»
-El teléfono no necesita permanecer encendido. El trabajo periódico puede ejecutarse en la nube mediante Supabase Cron + pg_net + Edge Functions. No es un proceso literalmente ininterrumpido: se ejecuta en ciclos, sujeto a cuotas, disponibilidad y límites del plan gratuito. Se propone empezar con ciclos moderados y ajustar según consumo real.
+### Fase 1 — Fiabilidad del cerebro
+- Probar desde la aplicación que una conversación nueva puede recuperar la anterior.
+- Crear propuestas de memoria desde el chat y permitir aprobar, corregir o rechazar.
+- Añadir resúmenes compactos por conversación para no depender solo de los últimos mensajes.
+- Mejorar instrucciones del modelo y manejo de errores, límites y reintentos.
 
-## Próximas etapas
-1. Cargar una clave gratuita de Groq directamente como secreto `GROQ_API_KEY` en Supabase; nunca compartirla por chat ni guardarla en GitHub.
-2. Iniciar sesión con la cuenta ya registrada y probar el chat, la creación de tareas y el historial.
-3. Ejecutar una tarea pequeña con el trabajador y revisar el resultado.
-4. Activar el trabajo programado de 15 minutos cuando el chat y el trabajador hayan pasado la prueba.
-5. Ampliar las herramientas conectadas para que la IA pueda investigar y ejecutar tareas externas autorizadas, manteniendo límites de gasto y confirmaciones críticas.
-6. Añadir controles de actividad, permisos del propietario y presupuesto de consumo.
+### Fase 2 — Producción de trabajo
+- Generar y descargar planillas Excel, CSV, PDF y documentos.
+- Generar imágenes mediante un proveedor de imágenes separado del modelo conversacional.
+- Guardar archivos en Supabase Storage con permisos privados y enlaces temporales.
+- Incorporar plantillas reutilizables: presupuestos, listas de precios, inventarios e informes.
 
+### Fase 3 — Vendedor IA
+- CRM multi-rubro: empresas, contactos, productos/servicios, precios, consultas, oportunidades y ventas.
+- Catálogo y reglas comerciales configurables por negocio.
+- Preparación de presupuestos, respuestas, seguimientos y material promocional.
+- Integración con WhatsApp y otros canales solo después de configurar y autorizar cada proveedor.
+- Separar datos de cada negocio y usuario con controles de acceso.
 
-## Restricción de costos
-Mantener Supabase en el plan gratuito y Groq en su nivel gratuito mientras sea viable. No habilitar pagos, facturación ni servicios de pago sin decisión expresa del propietario. Las cuotas gratuitas pueden cambiar y no garantizan disponibilidad ilimitada.
+### Fase 4 — Autonomía supervisada
+- Herramientas con permisos explícitos, límites de gasto y registros auditables.
+- Ejecución automática de tareas internas y reversibles.
+- Confirmación obligatoria antes de compras, pagos, compromisos económicos, mensajes externos, publicaciones públicas, borrado irreversible o acciones que afecten a terceros.
+- Reintentos limitados, pausas seguras y alertas cuando falte información.
+
+## Costos y límites
+- Mantener Supabase Free y proveedores gratuitos mientras alcancen; no habilitar facturación ni suscripciones pagas sin autorización expresa.
+- Los niveles gratuitos tienen cuotas y límites que pueden cambiar. La generación de imágenes, archivos y automatizaciones puede requerir servicios adicionales; evaluar alternativas gratuitas antes de contratar.
+- La ejecución en la nube funciona por ciclos y depende de cuotas y disponibilidad. No equivale a un proceso ilimitado o literalmente ininterrumpido.
+
+## Regla de honestidad operativa
+La IA debe distinguir claramente entre: información que recuerda, información que acaba de consultar, archivos que realmente creó, tareas que ejecutó y acciones que requieren autorización. Nunca debe afirmar que hizo algo si no hay resultado verificable.
