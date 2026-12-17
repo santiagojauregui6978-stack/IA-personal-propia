@@ -1,6 +1,7 @@
 package com.iapersonal.propia
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.os.Build
@@ -36,13 +37,14 @@ class MainActivity : Activity() {
     private lateinit var pairingCode: EditText
     private lateinit var pairButton: Button
     private lateinit var verifyButton: Button
+    private lateinit var commandButton: Button
 
     companion object {
         private const val KEY_ALIAS = "ia_personal_device_signing_v1"
         private const val ENROLL_URL =
             "https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-device-enroll"
-        private const val DEVICE_AUTH_URL =
-            "https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-device-auth/verify"
+        private const val DEVICE_AUTH_BASE_URL =
+            "https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-device-auth"
         // Clave publicable del proyecto. No es una clave secreta ni permite saltar RLS.
         private const val SUPABASE_PUBLISHABLE_KEY =
             "sb_publishable_ZjXRaBQQ-jRr8rZwYF-R1A_4e0-KsXL"
@@ -134,6 +136,15 @@ class MainActivity : Activity() {
         root.addView(verifyButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 8 })
+        commandButton = Button(this).apply {
+            text = "Buscar órdenes pendientes"
+            isAllCaps = false
+            setOnClickListener { pollForCommand() }
+        }
+        root.addView(commandButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = 18 })
 
         addAction(root, "Abrir WhatsApp") { openPackage("com.whatsapp", "WhatsApp") }
@@ -144,7 +155,7 @@ class MainActivity : Activity() {
         addAction(root, "Mostrar alarmas") { launchIntent(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Alarmas") }
 
         val foot = TextView(this).apply {
-            text = "La clave privada queda dentro de Android Keystore. La app no solicita huella, rostro, PIN ni contraseña y todavía no ejecuta órdenes remotas."
+            text = "La clave privada queda dentro de Android Keystore. Cada orden remota requiere tu confirmación en esta pantalla. No se solicitan huella, rostro, PIN ni contraseña."
             textSize = 12f
             setTextColor(android.graphics.Color.LTGRAY)
             gravity = Gravity.CENTER
@@ -187,7 +198,6 @@ class MainActivity : Activity() {
                     connectTimeout = 15000
                     readTimeout = 15000
                     doOutput = true
-                    setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
                     setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Accept", "application/json")
@@ -237,70 +247,251 @@ class MainActivity : Activity() {
     }
 
     private fun verifyDeviceIdentity() {
-        val deviceId = getSharedPreferences("ia_personal", MODE_PRIVATE)
-            .getString("paired_device_id", null)
-        if (deviceId.isNullOrBlank()) {
+        val deviceId = pairedDeviceId()
+        if (deviceId == null) {
             status.text = "Primero vinculá este teléfono desde la sección Teléfono de la web."
             return
         }
-
         verifyButton.isEnabled = false
         status.text = "Verificando la identidad criptográfica del teléfono…"
         Thread {
-            var message = "No se pudo verificar la identidad del teléfono."
-            try {
-                val signed = DeviceRequestSigner.sign(
-                    deviceId = deviceId,
-                    method = "POST",
-                    pathAndQuery = "/verify",
-                    timestampSeconds = System.currentTimeMillis() / 1000L,
-                    body = ByteArray(0)
-                )
-                val connection = (URL(DEVICE_AUTH_URL).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 15000
-                    doOutput = true
-                    setFixedLengthStreamingMode(0)
-                    setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
-                    setRequestProperty("X-IA-Device-Id", signed.deviceId)
-                    setRequestProperty("X-IA-Timestamp", signed.timestamp)
-                    setRequestProperty("X-IA-Nonce", signed.nonce)
-                    setRequestProperty("X-IA-Signature", signed.signature)
-                    setRequestProperty("Accept", "application/json")
+            val message = try {
+                val result = signedPost(deviceId, "/verify", ByteArray(0))
+                if (result.optBoolean("authenticated")) {
+                    "Identidad verificada por el servidor. No hay órdenes ejecutadas."
+                } else {
+                    "El servidor no pudo verificar la identidad."
                 }
-                try {
-                    connection.outputStream.use { }
-                    val responseCode = connection.responseCode
-                    val stream = if (responseCode in 200..299) {
-                        connection.inputStream
-                    } else {
-                        connection.errorStream
-                    }
-                    val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
-                    val response = JSONObject(responseText)
-                    message = if (responseCode == 200 && response.optBoolean("authenticated")) {
-                        "Identidad verificada por el servidor. El teléfono sigue sin recibir órdenes remotas."
-                    } else {
-                        when (response.optString("error")) {
-                            "request_expired" -> "La solicitud venció. Volvé a verificar."
-                            "request_replayed" -> "La solicitud ya fue utilizada. Volvé a verificar."
-                            "device_not_active" -> "Este teléfono fue desvinculado o no está activo."
-                            "invalid_device_signature" -> "El servidor no pudo validar la firma del teléfono."
-                            else -> "No se pudo verificar. Revisá el vínculo y la conexión."
-                        }
-                    }
-                } finally {
-                    connection.disconnect()
-                }
-            } catch (_: Exception) {
-                message = "No se pudo verificar la identidad. Revisá Internet e intentá nuevamente."
+            } catch (e: Exception) {
+                friendlyNetworkError(e)
             }
             runOnUiThread {
                 status.text = message
                 verifyButton.isEnabled = true
             }
         }.start()
+    }
+
+    private fun pairedDeviceId(): String? =
+        getSharedPreferences("ia_personal", MODE_PRIVATE).getString("paired_device_id", null)
+
+    private fun signedPost(deviceId: String, path: String, body: ByteArray): JSONObject {
+        val signed = DeviceRequestSigner.sign(
+            deviceId = deviceId,
+            method = "POST",
+            pathAndQuery = path,
+            timestampSeconds = System.currentTimeMillis() / 1000L,
+            body = body
+        )
+        val connection = (URL(DEVICE_AUTH_BASE_URL + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15000
+            readTimeout = 15000
+            doOutput = true
+            setFixedLengthStreamingMode(body.size)
+            setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
+            setRequestProperty("X-IA-Device-Id", signed.deviceId)
+            setRequestProperty("X-IA-Timestamp", signed.timestamp)
+            setRequestProperty("X-IA-Nonce", signed.nonce)
+            setRequestProperty("X-IA-Signature", signed.signature)
+            setRequestProperty("Accept", "application/json")
+            if (body.isNotEmpty()) setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        try {
+            connection.outputStream.use { it.write(body) }
+            val responseCode = connection.responseCode
+            val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
+            val response = JSONObject(responseText)
+            if (responseCode !in 200..299) {
+                throw IllegalStateException(response.optString("error", "request_failed"))
+            }
+            return response
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun pollForCommand() {
+        val deviceId = pairedDeviceId()
+        if (deviceId == null) {
+            status.text = "Primero vinculá este teléfono desde la sección Teléfono de la web."
+            return
+        }
+        commandButton.isEnabled = false
+        status.text = "Consultando órdenes seguras…"
+        Thread {
+            var pending: JSONObject? = null
+            val message = try {
+                val response = signedPost(deviceId, "/commands/next", ByteArray(0))
+                pending = response.optJSONObject("command")
+                if (pending == null) "No hay órdenes pendientes para este teléfono."
+                else "Hay una orden pendiente. Revisá la confirmación."
+            } catch (e: Exception) {
+                friendlyNetworkError(e)
+            }
+            runOnUiThread {
+                status.text = message
+                commandButton.isEnabled = true
+                pending?.let { showCommandConfirmation(deviceId, it) }
+            }
+        }.start()
+    }
+
+    private fun showCommandConfirmation(deviceId: String, command: JSONObject) {
+        val commandId = command.optString("command_id")
+        val leaseToken = command.optString("lease_token")
+        val type = command.optString("command_type")
+        val payload = command.optJSONObject("payload") ?: JSONObject()
+        if (!commandId.matches(Regex("^[0-9a-fA-F-]{36}$")) ||
+            !leaseToken.matches(Regex("^[0-9a-fA-F-]{36}$")) ||
+            !isAllowedCommand(type, payload)) {
+            status.text = "El servidor devolvió una orden no permitida. No se ejecutó."
+            return
+        }
+
+        val description = commandDescription(type, payload)
+        AlertDialog.Builder(this)
+            .setTitle("Confirmar acción")
+            .setMessage("IA Personal solicita: $description.\n\n¿Autorizás esta acción ahora?")
+            .setPositiveButton("Autorizar") { _, _ ->
+                approveAndExecuteCommand(deviceId, commandId, leaseToken, type, payload)
+            }
+            .setNegativeButton("Rechazar") { _, _ ->
+                updateCommandState(deviceId, commandId, leaseToken, "rejected", "user_rejected", "El usuario rechazó la orden.")
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun isAllowedCommand(type: String, payload: JSONObject): Boolean {
+        val keys = payload.keys().asSequence().toSet()
+        return when (type) {
+            "open_app" -> keys == setOf("package") &&
+                payload.optString("package") in setOf("com.whatsapp", "com.android.chrome")
+            "open_settings" -> keys == setOf("screen") &&
+                payload.optString("screen") in setOf("general", "bluetooth")
+            "open_camera", "open_alarms" -> keys.isEmpty()
+            else -> false
+        }
+    }
+
+    private fun commandDescription(type: String, payload: JSONObject): String = when (type) {
+        "open_app" -> if (payload.optString("package") == "com.whatsapp") "abrir WhatsApp" else "abrir Chrome"
+        "open_camera" -> "abrir la cámara"
+        "open_settings" -> if (payload.optString("screen") == "bluetooth") "abrir ajustes de Bluetooth" else "abrir ajustes"
+        "open_alarms" -> "mostrar tus alarmas"
+        else -> "acción desconocida"
+    }
+
+    private fun approveAndExecuteCommand(
+        deviceId: String,
+        commandId: String,
+        leaseToken: String,
+        type: String,
+        payload: JSONObject
+    ) {
+        status.text = "Registrando tu autorización…"
+        Thread {
+            try {
+                updateCommandStateBlocking(deviceId, commandId, leaseToken, "approved", null, null)
+                updateCommandStateBlocking(deviceId, commandId, leaseToken, "executing", null, null)
+                runOnUiThread {
+                    val launched = executeRemoteCommand(type, payload)
+                    status.text = if (launched) {
+                        "Android aceptó la solicitud: ${commandDescription(type, payload)}."
+                    } else {
+                        "Android no pudo completar la apertura solicitada."
+                    }
+                    Thread {
+                        try {
+                            updateCommandStateBlocking(
+                                deviceId, commandId, leaseToken,
+                                if (launched) "completed" else "failed",
+                                if (launched) "android_start_activity_accepted" else "android_start_activity_failed",
+                                if (launched) "Android aceptó startActivity." else "No se pudo iniciar la actividad permitida."
+                            )
+                        } catch (_: Exception) {
+                            runOnUiThread { status.text = "La acción fue procesada, pero no se pudo registrar el resultado en el servidor." }
+                        }
+                    }.start()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "No se autorizó ni ejecutó la orden: ${friendlyNetworkError(e)}" }
+            }
+        }.start()
+    }
+
+    private fun updateCommandState(
+        deviceId: String,
+        commandId: String,
+        leaseToken: String,
+        newStatus: String,
+        resultCode: String?,
+        resultDetail: String?
+    ) {
+        Thread {
+            try {
+                updateCommandStateBlocking(deviceId, commandId, leaseToken, newStatus, resultCode, resultDetail)
+                runOnUiThread {
+                    status.text = if (newStatus == "rejected") "Orden rechazada. No se ejecutó." else "Estado de la orden actualizado."
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "No se pudo registrar la respuesta: ${friendlyNetworkError(e)}" }
+            }
+        }.start()
+    }
+
+    private fun updateCommandStateBlocking(
+        deviceId: String,
+        commandId: String,
+        leaseToken: String,
+        newStatus: String,
+        resultCode: String?,
+        resultDetail: String?
+    ) {
+        val body = JSONObject()
+            .put("lease_token", leaseToken)
+            .put("status", newStatus)
+        if (resultCode != null) body.put("result_code", resultCode)
+        if (resultDetail != null) body.put("result_detail", resultDetail)
+        val bytes = body.toString().toByteArray(Charsets.UTF_8)
+        signedPost(deviceId, "/commands/$commandId/state", bytes)
+    }
+
+    private fun executeRemoteCommand(type: String, payload: JSONObject): Boolean {
+        return try {
+            val intent = when (type) {
+                "open_app" -> {
+                    val packageName = payload.optString("package")
+                    if (packageName !in setOf("com.whatsapp", "com.android.chrome")) return false
+                    packageManager.getLaunchIntentForPackage(packageName) ?: return false
+                }
+                "open_camera" -> Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                "open_alarms" -> Intent(AlarmClock.ACTION_SHOW_ALARMS)
+                "open_settings" -> if (payload.optString("screen") == "bluetooth") {
+                    Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+                } else {
+                    Intent(Settings.ACTION_SETTINGS)
+                }
+                else -> return false
+            }
+            if (type != "open_app" && intent.resolveActivity(packageManager) == null) return false
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun friendlyNetworkError(error: Exception): String = when (error.message) {
+        "request_expired" -> "La solicitud venció. Volvé a intentar."
+        "request_replayed" -> "La solicitud ya fue utilizada. Volvé a consultar."
+        "device_not_active" -> "El teléfono fue desvinculado o no está activo."
+        "invalid_device_signature" -> "El servidor no pudo validar la firma del teléfono."
+        "command_lease_expired_or_invalid" -> "La autorización venció. Consultá nuevamente."
+        "command_transition_not_allowed" -> "El servidor rechazó ese cambio de estado."
+        else -> "No se pudo conectar o validar la solicitud. Revisá Internet e intentá nuevamente."
     }
 
     private fun getOrCreateSigningKey(): KeyPair {
