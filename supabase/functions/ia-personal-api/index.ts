@@ -165,7 +165,7 @@ Deno.serve(async (req: Request) => {
     }
     if (req.method === "POST" && path === "/conversations") {
       const body = await req.json().catch(() => ({}));
-      if (body.request_id !== undefined && (typeof body.request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.request_id))) return reply(400, { error: "invalid_request_id" });
+      if (body.request_id !== undefined && (!validUuid(body.request_id))) return reply(400, { error: "invalid_request_id" });
       const args = { p_title: typeof body.title === "string" ? body.title : "Nueva conversación", p_project_id: typeof body.project_id === "string" ? body.project_id : null };
       const { data, error } = body.request_id ? await supabase.rpc("ia_personal_create_conversation_idempotent", { p_request_id: body.request_id, ...args }) : await supabase.rpc("ia_personal_create_conversation", args);
       if (error) return reply(error.message?.includes("idempotency_key_reused") ? 409 : 400, { error: "request_failed", detail: error.message });
@@ -179,7 +179,7 @@ Deno.serve(async (req: Request) => {
     if (req.method === "POST" && path === "/projects") {
       const body = await req.json().catch(() => ({}));
       if (typeof body.name !== "string" || typeof body.slug !== "string") return reply(400, { error: "project_name_and_slug_required" });
-      if (body.request_id !== undefined && (typeof body.request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.request_id))) return reply(400, { error: "invalid_request_id" });
+      if (body.request_id !== undefined && (!validUuid(body.request_id))) return reply(400, { error: "invalid_request_id" });
       const args = { p_slug: body.slug, p_name: body.name, p_description: typeof body.description === "string" ? body.description : "" };
       const { data, error } = body.request_id ? await supabase.rpc("ia_personal_create_project_idempotent", { p_request_id: body.request_id, ...args }) : await supabase.rpc("ia_personal_create_project", args);
       if (error) return reply(error.message?.includes("idempotency_key_reused") ? 409 : 400, { error: "request_failed", detail: error.message });
@@ -209,7 +209,7 @@ Deno.serve(async (req: Request) => {
     if (projectTasks && req.method === "POST") {
       const body = await req.json().catch(() => ({}));
       if (typeof body.title !== "string") return reply(400, { error: "title_required" });
-      if (body.request_id !== undefined && (typeof body.request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.request_id))) return reply(400, { error: "invalid_request_id" });
+      if (body.request_id !== undefined && (!validUuid(body.request_id))) return reply(400, { error: "invalid_request_id" });
       const args = { p_project_id: projectTasks[1], p_title: body.title, p_description: typeof body.description === "string" ? body.description : "", p_priority: Number.isInteger(body.priority) ? body.priority : 3, p_due_at: typeof body.due_at === "string" ? body.due_at : null };
       const { data, error } = body.request_id ? await supabase.rpc("ia_personal_create_project_task_idempotent", { p_request_id: body.request_id, ...args }) : await supabase.rpc("ia_personal_create_project_task", args);
       if (error) return reply(error.message?.includes("idempotency_key_reused") ? 409 : 400, { error: "request_failed", detail: error.message });
@@ -274,7 +274,7 @@ Deno.serve(async (req: Request) => {
     if (req.method === "POST" && path === "/tasks") {
       const body = await req.json().catch(() => ({}));
       if (typeof body.title !== "string") return reply(400, { error: "title_required" });
-      if (body.request_id !== undefined && (typeof body.request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.request_id))) return reply(400, { error: "invalid_request_id" });
+      if (body.request_id !== undefined && (!validUuid(body.request_id))) return reply(400, { error: "invalid_request_id" });
       const args = { p_title: body.title, p_description: typeof body.description === "string" ? body.description : "", p_priority: Number.isInteger(body.priority) ? body.priority : 3, p_due_at: typeof body.due_at === "string" ? body.due_at : null };
       const { data, error } = body.request_id ? await supabase.rpc("ia_personal_create_task_idempotent", { p_request_id: body.request_id, ...args }) : await supabase.rpc("ia_personal_create_task", args);
       if (error) return reply(error.message?.includes("idempotency_key_reused") ? 409 : 400, { error: "request_failed", detail: error.message });
@@ -286,7 +286,7 @@ Deno.serve(async (req: Request) => {
       const allowedTaskStatuses = ["pending", "in_progress", "paused", "completed", "cancelled"];
       if (!allowedTaskStatuses.includes(body.status)) return reply(400, { error: "invalid_status" });
       if (!allowedTaskStatuses.includes(body.expected_status)) return reply(400, { error: "expected_status_required" });
-      if (body.request_id !== undefined && (typeof body.request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.request_id))) return reply(400, { error: "invalid_request_id" });
+      if (body.request_id !== undefined && (!validUuid(body.request_id))) return reply(400, { error: "invalid_request_id" });
       const statusArgs: Record<string, unknown> = {
         p_task_id: taskStatus[1], p_status: body.status,
         p_note: typeof body.note === "string" ? body.note : "",
