@@ -60,7 +60,7 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 <div class="panel chatpanel"><div class="chathead"><div><strong id="chatTitle">Tu asistente</strong><p id="chatSubtitle">Tu espacio privado, siempre a mano.</p></div><button id="newChat">＋ Nuevo</button></div>
 <details id="conversationSummaryPanel" style="margin:8px 0;padding:8px 12px;border:1px solid var(--border);border-radius:12px" hidden><summary style="cursor:pointer;font-size:13px">Resumen para retomar esta conversación</summary><p id="conversationSummary" style="font-size:13px;white-space:pre-wrap;margin:8px 0 2px"></p></details>
 <div id="messages" class="messages"><div class="welcome"><div class="welcome-mark">✦</div><h1>¿En qué trabajamos?</h1><p>Escribime lo que necesitás. Podemos conversar, organizar ideas y crear tareas para retomarlas después.</p><button id="welcomeNew" class="secondary">Iniciar una conversación</button></div></div>
-<div class="actions" style="align-items:center"><span style="color:var(--muted);font-size:13px">Cómo responde la IA:</span><button id="modeWrite" class="secondary" type="button" aria-pressed="true">✍️ Escribir</button><button id="modeSpeak" class="secondary" type="button" aria-pressed="false">🔊 Voz natural</button><button id="modeAuto" class="secondary" type="button" aria-pressed="false">✨ Automático</button></div><div class="field" style="margin:8px 0"><label for="voiceSelect">Voz para las respuestas habladas</label><select id="voiceSelect" style="width:100%;border:1px solid var(--line);background:#0d1928;color:var(--text);border-radius:13px;padding:12px"><option value="auto">Automática (mejor voz española disponible)</option></select><small id="voiceStatus" class="note">Se muestran las voces instaladas o disponibles en el teléfono.</small></div><div class="composer"><textarea id="message" rows="1" placeholder="Escribí un mensaje…"></textarea><button id="mic" class="secondary" title="Dictar">🎙</button><button id="send" title="Enviar">➤</button></div><div id="chatError" class="error"></div></div>
+<div class="actions" style="align-items:center"><span style="color:var(--muted);font-size:13px">Cómo responde la IA:</span><button id="modeWrite" class="secondary" type="button" aria-pressed="true">✍️ Escribir</button><button id="modeSpeak" class="secondary" type="button" aria-pressed="false">🔊 Voz natural</button><button id="modeAuto" class="secondary" type="button" aria-pressed="false">✨ Automático</button></div><div class="field" style="margin:8px 0"><label for="voiceSelect">Voz para las respuestas habladas</label><select id="voiceSelect" style="width:100%;border:1px solid var(--line);background:#0d1928;color:var(--text);border-radius:13px;padding:12px"><option value="auto">Automática (mejor voz española disponible)</option></select><small id="voiceStatus" class="note">Se muestran las voces instaladas o disponibles en el teléfono.</small><button id="voicePreview" class="secondary" type="button" style="margin-top:8px;width:100%">▶ Escuchar prueba de voz</button></div><div class="composer"><textarea id="message" rows="1" placeholder="Escribí un mensaje…"></textarea><button id="mic" class="secondary" title="Dictar">🎙</button><button id="send" title="Enviar">➤</button></div><div id="chatError" class="error"></div></div>
 </section>
 <section id="screen-history" class="screen hidden"><div class="panel"><div class="section-heading"><div><h1>Tu historial</h1><p>Todas tus conversaciones, guardadas en privado.</p></div><button id="historyNew">＋ Nueva</button></div><div id="chatlist" class="history-list"></div></div></section>
 <section id="screen-projects" class="screen hidden"><div class="panel">
@@ -543,6 +543,17 @@ function refreshVoiceChoices(){
 }
 $('voiceSelect').onchange=()=>{localStorage.setItem('ia-speech-voice',$('voiceSelect').value);if('speechSynthesis'in window)speechSynthesis.cancel()};
 if('speechSynthesis'in window){refreshVoiceChoices();speechSynthesis.onvoiceschanged=refreshVoiceChoices}
+$('voicePreview').onclick=()=>{
+ if(!('speechSynthesis'in window)){ $('voiceStatus').textContent='La lectura en voz alta no está disponible en este navegador.';return; }
+ if(speechSynthesis.speaking){speechSynthesis.cancel();$('voicePreview').textContent='▶ Escuchar prueba de voz';return;}
+ const utterance=new SpeechSynthesisUtterance('Hola. Soy tu IA Personal. Estoy lista para ayudarte.');
+ utterance.lang='es-AR';utterance.rate=0.96;utterance.pitch=1.0;
+ const voice=spanishVoice();if(voice)utterance.voice=voice;
+ utterance.onstart=()=>{$('voicePreview').textContent='■ Detener prueba';};
+ utterance.onend=()=>{$('voicePreview').textContent='▶ Escuchar prueba de voz';};
+ utterance.onerror=()=>{$('voicePreview').textContent='▶ Escuchar prueba de voz';$('voiceStatus').textContent='No se pudo reproducir la prueba. Revisá las voces del teléfono.';};
+ speechSynthesis.speak(utterance);
+};
 function speakReply(value){
  if(!('speechSynthesis'in window))return;
  const text=cleanTextForSpeech(value);if(!text)return;
