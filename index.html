@@ -303,9 +303,47 @@ async function sendDeviceCommand(commandType,payload){
   });
   const data=await res.json().catch(()=>({}));
   if(!res.ok)throw new Error(data.error||'No se pudo enviar la orden.');
-  buttonStatus.textContent='Orden enviada. Abrí IA Personal en el Motorola y tocá «Buscar órdenes pendientes». Allí podrás autorizarla o rechazarla. Vence en 2 minutos.';
+  buttonStatus.replaceChildren(document.createTextNode('Orden guardada como pendiente. Abrí IA Personal en el Motorola y tocá «Buscar órdenes pendientes». Allí podrás autorizarla o rechazarla. Vence en 2 minutos. '));
+  const check=document.createElement('button');
+  check.type='button';check.className='secondary';check.textContent='Consultar estado';
+  check.onclick=()=>checkDeviceCommandStatus(data.command_id,check);
+  buttonStatus.append(check);
  }catch(e){buttonStatus.textContent=e.message||'No se pudo enviar la orden.'}
  finally{buttons.forEach(b=>b.disabled=false)}
+}
+async function checkDeviceCommandStatus(commandId,button){
+ const status=$('commandStatus');
+ button.disabled=true;button.textContent='Consultando…';
+ try{
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)throw new Error('La sesión venció. Volvé a iniciar sesión.');
+  const res=await fetch(DEVICE_COMMAND_ADMIN+'/commands/'+encodeURIComponent(commandId),{
+   method:'GET',
+   headers:{'Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY}
+  });
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(data.error||'No se pudo consultar el estado.');
+  const labels={
+   queued:'Pendiente de entrega al Motorola',
+   awaiting_confirmation:'Esperando tu autorización en el Motorola',
+   approved:'Autorizada; todavía no figura como iniciada',
+   executing:'En ejecución: Android informó que comenzó a abrir la pantalla',
+   completed:'Completada: Android aceptó iniciar la pantalla solicitada',
+   rejected:'Rechazada desde el Motorola',
+   failed:'Falló al intentar iniciar la pantalla',
+   cancelled:'Cancelada',
+   expired:'Vencida sin completar la acción'
+  };
+  const detail=labels[data.status]||'Estado: '+data.status;
+  const result=document.createElement('span');
+  result.textContent=' Estado actual: '+detail+'.';
+  const prior=status.querySelector('[data-command-result]');
+  if(prior)prior.remove();
+  result.dataset.commandResult='true';
+  status.insertBefore(result,button);
+  button.textContent='Actualizar estado';
+ }catch(e){button.textContent='Reintentar consulta';const msg=document.createElement('span');msg.textContent=' '+(e.message||'Error de consulta.');status.append(msg)}
+ finally{button.disabled=false}
 }
 async function loadDevices(){
  const list=$('deviceList');
