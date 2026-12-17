@@ -88,7 +88,7 @@ Tablas privadas:
 - `private.paired_devices`: guarda la clave pública ECDSA P-256 en formato DER SubjectPublicKeyInfo (SPKI), su huella SHA-256, etiqueta y estado.
 - `private.device_request_nonces`: guarda hashes de nonces únicos por dispositivo.
 
-Las tres tablas tienen RLS habilitado. `anon` y `authenticated` no tienen permisos directos; `service_role` es el único rol con acceso de backend. La función `public.ia_personal_consume_device_pairing` es `SECURITY INVOKER`, tiene `search_path = ''`, y su ejecución está revocada a `PUBLIC`, `anon` y `authenticated`; solo `service_role` puede ejecutarla. En una transacción consume un desafío vigente y no usado y crea el dispositivo, evitando que dos solicitudes utilicen el mismo código.
+Las tres tablas tienen RLS habilitado. `anon` y `authenticated` no tienen permisos directos; `service_role` es el único rol con acceso de backend. Las funciones `public.ia_personal_consume_device_pairing`, `public.ia_personal_create_device_pairing_session`, `public.ia_personal_list_paired_devices` y `public.ia_personal_revoke_paired_device` son `SECURITY INVOKER`, tienen `search_path = ''`, y su ejecución está revocada a `PUBLIC`, `anon` y `authenticated`; solo `service_role` puede ejecutarlas. El consumo del desafío y el alta del dispositivo ocurren en una transacción, evitando que dos solicitudes utilicen el mismo código. La Edge Function administrativa v2 opera mediante estas RPC y no consulta directamente el esquema privado.
 
 La clave pública se almacena como SPKI porque Android `PublicKey.encoded` produce esa representación DER; la restricción de base acepta 80–200 bytes y la huella se calcula sobre esos mismos bytes. La clave privada sigue en Android Keystore.
 
@@ -122,7 +122,7 @@ Se incorporó a `MainActivity.kt`:
 
 La web tiene una pantalla Teléfono para emitir el código, copiarlo, listar dispositivos y revocar un dispositivo. El código se muestra solo en la sesión actual del navegador.
 
-Estado de validación: el primer build detectó una propiedad Kotlin incorrecta (`singleLine`); se corrigió a `isSingleLine` en el commit `aeaed5981c9e9493e256dc524a03c6425c4e689e`. La compilación del commit anterior falló por ese único error reportado; el build de validación posterior está en curso. La pantalla web superó la validación JavaScript y el build de Pages; su deploy está en cola. Todavía no se instaló ni probó en el Motorola y no se ha realizado un emparejamiento real.
+Estado de validación: el primer build detectó una propiedad Kotlin incorrecta (`singleLine`); se corrigió a `isSingleLine` en el commit `aeaed5981c9e9493e256dc524a03c6425c4e689e`. La compilación corregida del commit `aeaed5981c9e9493e256dc524a03c6425c4e689e` terminó en success (run `50023428887`). Artefacto `ia-personal-android-debug`, ID `17101770462`, SHA-256 `49989cf53d3c475a43605c45cb76bfee512dbe7a973c9403a56e088ec2ab12fb`, con vencimiento 24-12-2026. La pantalla web superó validación JavaScript, build y deploy de Pages (run `50023382530`). Todavía no se instaló ni probó en el Motorola y no se ha realizado un emparejamiento real.
 
 ## Estado verificado al iniciar este diseño
 
