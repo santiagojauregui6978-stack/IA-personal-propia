@@ -63,7 +63,15 @@ Deno.serve(async (req: Request) => {
   if (!url || !serviceKey) return json(503, { error: "server_configuration_missing" }, origin);
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const sourceHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clientIp)));
+  // HMAC prevents a database-only reader from reversing low-entropy IP addresses.
+  const rateKey = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(serviceKey),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sourceHash = new Uint8Array(await crypto.subtle.sign("HMAC", rateKey, new TextEncoder().encode(clientIp)));
   const { data: rateData, error: rateError } = await admin.rpc("ia_personal_check_device_enroll_rate_limit", {
     p_source_hash: bytea(sourceHash),
   });
