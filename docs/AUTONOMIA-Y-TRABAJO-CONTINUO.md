@@ -154,3 +154,5 @@ Estos recuerdos iniciales se guardan como confirmados y con fuente identificada 
 El contexto de proyecto entregado al modelo ahora incluye sus tareas y estados. El prompt exige distinguir pendientes, en marcha, pausadas y completadas, no afirmar que algo está terminado sin que su estado lo confirme y respetar prioridades y tareas existentes. La Edge Function quedó en versión 18.
 
 Se corrigió además la inicialización de la pantalla de proyecto para que use los nuevos campos editables del plan, sin referencias a los rótulos anteriores.
+
+- El SQL de esta etapa quedó versionado en `supabase/migrations/20261217000000_project_planning.sql` para conservar una referencia reproducible de los cambios aplicados al esquema.
