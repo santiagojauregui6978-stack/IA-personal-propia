@@ -390,3 +390,10 @@ Los avisos restantes del asesor de seguridad siguen siendo: pg_net instalado en 
 - Resultado: la revisión de permisos respalda el aislamiento por propietario de las tablas de datos y la denegación de acceso directo a las tablas de control del teléfono. Esto no sustituye una prueba autenticada con dos cuentas independientes ni una prueba HTTP real.
 - El formulario de registro público sigue presente en la interfaz. No se cambió el ajuste de registro de Supabase Auth ni se aplicó una lista de permitidos: la integración disponible no ofrece una operación segura para modificar esa configuración y no se debe arriesgar el acceso del propietario. Queda pendiente decidir el cierre del registro después de verificar el acceso principal.
 - No se consultaron ni divulgaron correos, contraseñas, tokens ni datos personales de cuentas. No se modificaron tablas, políticas, permisos ni ajustes de autenticación en esta revisión.
+
+### Restauración de sesión y llamadas de datos — verificación estática
+
+- La PWA v12 crea el cliente Supabase con la misma URL del proyecto y la clave pública; no incluye secretos de servidor.
+- Al iniciar, consulta `sb.auth.getSession()`: si encuentra una sesión local, muestra la aplicación e intenta cargar las conversaciones; si no, muestra el acceso.
+- Cada llamada a la API vuelve a obtener la sesión y envía su token como `Bearer`; la API valida el JWT antes de atender solicitudes.
+- Esto confirma que el mecanismo de restauración está implementado en el código. No confirma que el navegador del usuario conserve una sesión anterior: eso depende de la sesión real y del almacenamiento del navegador y requiere prueba de inicio de sesión.
