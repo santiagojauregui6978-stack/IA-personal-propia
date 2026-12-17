@@ -270,3 +270,12 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - La base confirma las sobrecargas de cuatro y cinco argumentos; ambas son `SECURITY INVOKER`, `anon` no tiene EXECUTE y `authenticated` sí. No se modificaron tareas reales ni se ejecutó una prueba con sesión de usuario.
 - Commits API `bd7937e378e32d5b46faba6009f94703cfe0756d` y PWA `fb56ce2c65a82531fe32bd804ab9fdc97ba4566a`.
 - Pendiente: pruebas de extremo a extremo con sesión autenticada y verificación visual/física en Chrome y Motorola.
+
+
+## Registro idempotente de movimientos de proyectos — 17-12-2026
+- Se detectó que `ia_personal_log_project_event` solo tenía una firma sin clave de solicitud: repetir un registro después de un corte podía crear movimientos duplicados.
+- Se agregó la sobrecarga `ia_personal_log_project_event(uuid,text,text,text,uuid,text,uuid)`, que guarda `client_request_id` y usa el índice único existente por propietario/proyecto/solicitud. La misma clave y el mismo contenido devuelven el evento original; reutilizarla con contenido diferente se rechaza.
+- La función es `SECURITY INVOKER`, exige usuario autenticado y mantiene `search_path` vacío. Verificado: `anon` sin EXECUTE; `authenticated` y `service_role` habilitados. Se conserva la firma antigua para compatibilidad.
+- API v39 admite `request_id` en `POST /projects/:id/events` y responde conflicto HTTP 409 si la clave se reutiliza con contenido distinto. API activa, `verify_jwt=true`, SHA-256 `668b02c9ca3edcf44804dccf8c82b425b9617ffc4a478d4d0783c888f7a90aad`; fuente activa coincide exactamente con GitHub.
+- Migración `20261218010000_idempotent_project_event_logging.sql`, commit `a99b803a2dc36d9dc3a89d16924704c980aa2c05`; API commit `d8e2b5b63ef724a2f40df438dc5f2a0955314700`.
+- No se insertaron eventos ni se modificaron proyectos reales durante esta revisión. Pendiente: prueba con sesión autenticada y verificación visual/física en Chrome y Motorola.
