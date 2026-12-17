@@ -226,8 +226,8 @@ Deno.serve(async (req: Request) => {
       authenticated: true,
       device_id: deviceId,
       server_time: new Date().toISOString(),
-      capabilities: [],
-      message: "Dispositivo autenticado. No hay órdenes remotas habilitadas.",
+      capabilities: ["manual_command_polling", "local_confirmation"],
+      message: "Dispositivo autenticado. Podés consultar órdenes manualmente; cada acción requiere confirmación en el teléfono.",
     }, origin);
   }
 
