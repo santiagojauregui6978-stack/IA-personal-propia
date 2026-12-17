@@ -28,12 +28,14 @@ El diseño requiere:
 
 ## Base de datos — 2026-12-17
 
-Se aplicaron cinco migraciones aditivas al proyecto Supabase:
+Se aplicaron siete migraciones aditivas al proyecto Supabase:
 - `20261217093829_add_secure_device_pairing_tables`
 - `20261217093912_support_android_spki_and_atomic_pairing`
 - `20261217094349_add_private_device_admin_rpcs`
 - `20261217095039_add_device_nonce_registration_rpc`
 - `20261217095224_add_device_verification_key_rpc`
+- `20261217095946_add_private_android_command_queue`
+- `20261217100003_harden_device_command_payload_validation`
 
 Tablas privadas:
 - `private.device_pairing_sessions`: desafíos temporales; guarda solo hash SHA-256 del código, vencimiento y marca de consumo.
@@ -47,7 +49,7 @@ Seguridad verificada:
 - No se crearon funciones `SECURITY DEFINER`.
 - La inscripción consume el desafío y registra la clave pública en una sola transacción.
 
-Supabase Security Advisor no reportó problemas nuevos en estas tablas o RPC. Sí mostró dos avisos preexistentes del proyecto: protección contra contraseñas filtradas desactivada y extensión `pg_net` instalada en `public`; no se modificaron.
+Supabase Security Advisor muestra un aviso informativo de RLS activado sin políticas en las tablas privadas: es intencional, porque el acceso directo está revocado para `anon` y `authenticated` y solo se opera mediante RPC/Edge Functions internas. También mantiene avisos del proyecto sobre protección contra contraseñas filtradas desactivada y `pg_net` en `public`; no se modificaron.
 
 
 - Se añadió `public.ia_personal_register_device_nonce`: inserta el nonce de forma atómica, rechaza repeticiones, exige que el dispositivo siga activo y actualiza `last_seen_at`.
@@ -96,12 +98,34 @@ Se desplegaron y versionaron dos funciones independientes:
 - La app Android incorpora el botón «Verificar identidad del teléfono» que firma un POST vacío a `/verify`, envía la clave publicable de Supabase y muestra el resultado. No ejecuta órdenes remotas.
 - El commit más reciente añade también la cabecera publicable `apikey` a la solicitud firmada de verificación. La verificación criptográfica real requiere emparejar e instalar la app en el Motorola.
 
+
+## Cola privada de órdenes Android — 2026-12-17
+
+Se creó `private.device_commands` y tres RPC internas:
+- `ia_personal_enqueue_device_command`: encola una orden para un dispositivo activo del propietario, con clave idempotente y vencimiento máximo de 5 minutos.
+- `ia_personal_claim_device_command`: toma una orden atómicamente con `FOR UPDATE SKIP LOCKED`, asigna un lease temporal y la entrega en estado `awaiting_confirmation`.
+- `ia_personal_set_device_command_state`: exige el lease vigente y permite solo las transiciones `awaiting_confirmation → approved/rejected → executing → completed/failed`.
+
+Lista inicial permitida:
+- Abrir WhatsApp o Chrome.
+- Abrir cámara.
+- Abrir ajustes generales o Bluetooth.
+- Abrir lista de alarmas.
+
+No acepta comandos arbitrarios, shell, código, URL ni intents libres. Toda orden requiere confirmación local en el teléfono. Los comandos vencen rápidamente, usan clave idempotente y el dispositivo debe seguir activo.
+
+Verificación:
+- La tabla tiene RLS y 11/11 restricciones validadas; no concede acceso directo a `anon` ni `authenticated`.
+- Las tres RPC son `SECURITY INVOKER`, `search_path = ''`; los privilegios verificados son `anon_execute=false`, `authenticated_execute=false`, `service_role_execute=true`.
+- La validación de payload exige campos obligatorios y rechaza paquetes o pantallas fuera de la lista permitida.
+- La cola aún no está conectada a un endpoint de recepción ni a la interfaz Android. No hay órdenes remotas activas ni se han creado órdenes reales.
+
 ## Próximos pasos
 
 1. Probar emisión, vencimiento, consumo único, duplicados y revocación mediante pruebas controladas.
 2. Completar el primer emparejamiento con sesión real y Motorola, sin habilitar órdenes remotas.
 3. Implementar autenticación de solicitudes firmadas, validación atómica de nonces y auditoría.
-4. Implementar una cola de órdenes con lista permitida estricta y vencimiento.
+4. Conectar una API firmada para consultar y actualizar la cola, sin permitir ejecución antes de la confirmación local.
 5. Probar primero órdenes locales de bajo riesgo, con revocación inmediata y confirmación explícita para efectos externos.
 
 ## Límites operativos
