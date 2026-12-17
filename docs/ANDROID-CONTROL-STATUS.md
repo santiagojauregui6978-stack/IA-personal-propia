@@ -36,6 +36,7 @@ Se aplicaron siete migraciones aditivas al proyecto Supabase:
 - `20261217095224_add_device_verification_key_rpc`
 - `20261217095946_add_private_android_command_queue`
 - `20261217100003_harden_device_command_payload_validation`
+- `20261217100343_fix_jsonb_command_payload_key_count`
 
 Tablas privadas:
 - `private.device_pairing_sessions`: desafíos temporales; guarda solo hash SHA-256 del código, vencimiento y marca de consumo.
@@ -117,7 +118,7 @@ No acepta comandos arbitrarios, shell, código, URL ni intents libres. Toda orde
 Verificación:
 - La tabla tiene RLS y 11/11 restricciones validadas; no concede acceso directo a `anon` ni `authenticated`.
 - Las tres RPC son `SECURITY INVOKER`, `search_path = ''`; los privilegios verificados son `anon_execute=false`, `authenticated_execute=false`, `service_role_execute=true`.
-- La validación de payload exige campos obligatorios y rechaza paquetes o pantallas fuera de la lista permitida.
+- La validación de payload exige campos obligatorios y rechaza paquetes o pantallas fuera de la lista permitida. Se corrigió el conteo de claves JSONB con `jsonb_object_keys` y se probaron ambos caminos: payload incompleto rechazado y payload permitido avanzando hasta la validación de propiedad del dispositivo.
 - La cola aún no está conectada a un endpoint de recepción ni a la interfaz Android. No hay órdenes remotas activas ni se han creado órdenes reales.
 
 
@@ -126,11 +127,12 @@ Verificación:
 - `ia-device-auth` v4, `verify_jwt=false`: además de `/verify`, admite `/commands/next` y `/commands/{id}/state`. Todas las rutas requieren firma ECDSA válida, dispositivo activo, timestamp dentro de 60 segundos y nonce no repetido. El cuerpo JSON de los cambios de estado también queda cubierto por la firma.
 - `/commands/next` reclama una orden mediante RPC atómica y devuelve solo una orden con lease vigente.
 - `/commands/{id}/state` aplica la máquina de estados en el servidor; no permite saltar de espera de confirmación a ejecución.
-- `ia-device-command-admin` v1, `verify_jwt=true`: acepta una solicitud de orden solo con JWT de usuario validado por Supabase Auth. El propietario se obtiene de la sesión, nunca de un `owner_id` enviado por el navegador.
+- `ia-device-command-admin` v2, `verify_jwt=true`: acepta una solicitud de orden solo con JWT de usuario validado por Supabase Auth y limita el cuerpo a 2 KB mediante lectura acotada. El propietario se obtiene de la sesión, nunca de un `owner_id` enviado por el navegador.
 - La app Android añade «Buscar órdenes pendientes». El usuario debe tocar el botón; no hay servicio en segundo plano. Si existe una orden, aparece un diálogo con la acción exacta y botones «Autorizar» o «Rechazar».
 - Antes de abrir una pantalla, Android vuelve a validar el tipo y el payload contra su propia lista permitida. Registra autorización, inicio y resultado mediante nuevas solicitudes firmadas.
 - La ejecución solo abre actividades explícitas enumeradas; no envía mensajes, no compra, no paga, no borra archivos y no automatiza autenticaciones.
-- Esta versión no fue aún compilada correctamente ni probada en el teléfono. El primer intento de CI de un commit anterior falló por HTTP 429 de Maven Central; el nuevo build de la integración actual está en curso.
+- La compilación Android de la interfaz de consulta y confirmación terminó en **success** (run `50026852169`, commit `cdee8b88eeb8f1f32892bed14241eab0edf07f79`). Artefacto `ia-personal-android-debug`, ID `17102409619`, SHA-256 `590313381abe46221001a45877eb223f6a2fe161e9bbd977edf0c07f17f9e998`, vence el 24-12-2026.
+- La publicación web de los controles de prueba terminó en **success** (run `50027020467`, commit `6dcc353b5422778c5f05f1b82fe63d77ccdc8d7d`).
 
 ## Próximos pasos
 
