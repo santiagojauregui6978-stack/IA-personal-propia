@@ -70,11 +70,16 @@ La verificación criptográfica se realiza en la Edge Function; `ia_personal_reg
 - Cada orden tiene ID aleatorio, vencimiento, estado y resultado mínimo. El dispositivo acusa recibo de cada ID una sola vez.
 - Revocar un dispositivo invalida solicitudes nuevas de inmediato. Las órdenes pendientes se cancelan.
 
+## Implementación inicial disponible
+
+- Helper Android de firma ECDSA implementado en `DeviceRequestSigner.kt`.
+- Edge Function `ia-device-auth` desplegada; verifica firma, vigencia, dispositivo activo y nonce único.
+- RPC de consulta de clave pública y RPC de registro atómico de nonce aplicadas, restringidas a `service_role`.
+- La app incluye un botón de prueba que consulta `/verify` después del emparejamiento.
+
 ## No implementado aún
 
-- Cabeceras y firma en Android.
-- Verificación de firmas en Edge Function.
-- RPC de nonce atómico.
+- Prueba real con un teléfono emparejado.
 - Cola de órdenes y endpoint de sondeo.
 - Confirmación local y recibos de ejecución.
 
