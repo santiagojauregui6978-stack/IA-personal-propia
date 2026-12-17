@@ -242,3 +242,11 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Commit API: `1c7e40fcf141d7f69d7cb679dc8510a19659f61f`. API v34 activa, `verify_jwt=true`, SHA-256 `2bf4df8f10b88706926544b5f5d824fb9e297c720efc2df9b634fc4a49394f1b`. Código activo comparado con GitHub y coincide.
 - Pendiente: prueba real del flujo autenticado de chat y de la autorización local en el Motorola; no se generó ningún código ni se envió una orden al teléfono durante esta revisión.
 - Ajuste adicional API v35: cuando se repite una orden Android, la respuesta informa el estado real de la orden existente. Solo pide autorización local si sigue `queued` o `awaiting_confirmation`; si ya está en otro estado, advierte que no se cree otra orden. Commit `574266c04177129fb47288bbb9ab2fab442dd61c`; SHA-256 activo `a7ea084b628cf845a74a82e09921e577c1538d141f0b43affa6900f6c2d31ae5`.
+
+
+## Cambios de estado de tareas idempotentes — 17-12-2026
+- Migración `20261218001500_idempotent_task_status_transitions.sql`: `private.task_events.client_request_id` y un índice único parcial por propietario/tarea/solicitud.
+- Nueva sobrecarga `ia_personal_set_task_status(uuid,text,text,text,uuid)`: bloquea la tarea propia, compara estado esperado y registra una sola transición con los datos de la solicitud. Repetir la misma clave y contenido devuelve el estado actual sin duplicar eventos; reutilizarla con otro contenido se rechaza. Permisos: `anon` sin EXECUTE; `authenticated` y `service_role` habilitados; `SECURITY INVOKER`.
+- API v36 pasa el ID del mensaje del usuario como `p_request_id`, completando la protección de reintentos para cambios de estado de tareas.
+- Prueba de integración SQL: doble llamada con la misma clave devolvió el estado completado y produjo un único evento; contenido distinto con la misma clave fue rechazado. Se eliminaron explícitamente los registros temporales de prueba y se verificó que no quedaran tareas de prueba.
+- Migración commit `721bc921115a1d7378733044fe11c82f43f6c67f`; API commit `532c47ae2320280a58214a1b89a713c7700373be`. API v36 activa, SHA-256 `783a56cd21377d09e6071333219433c1501f16e39881f2ff9ae74cd83b10b2af`.
