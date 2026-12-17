@@ -54,10 +54,41 @@ function hexLower(bytes: Uint8Array): string {
   return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function readBodyLimited(req: Request, maxBytes: number): Promise<Uint8Array | null> {
+  if (!req.body) return new Uint8Array();
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return result;
+}
+
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
   if (origin && !allowedOrigins.has(origin)) return response(403, { error: "origin_not_allowed" }, null);
-  if (req.method === "OPTIONS") return response(204, {}, origin);
+  if (req.method === "OPTIONS") {
+    const preflight = response(200, { ok: true }, origin);
+    return new Response(null, { status: 204, headers: preflight.headers });
+  }
   if (req.method !== "POST") return response(405, { error: "method_not_allowed" }, origin);
 
   const url = Deno.env.get("SUPABASE_URL");
@@ -83,9 +114,11 @@ Deno.serve(async (req: Request) => {
   }
 
   const declaredLength = Number(req.headers.get("content-length") ?? "0");
-  if (declaredLength > 8192) return response(413, { error: "request_too_large" }, origin);
-  const body = new Uint8Array(await req.arrayBuffer());
-  if (body.length > 8192) return response(413, { error: "request_too_large" }, origin);
+  if (Number.isFinite(declaredLength) && declaredLength > 8192) {
+    return response(413, { error: "request_too_large" }, origin);
+  }
+  const body = await readBodyLimited(req, 8192);
+  if (!body) return response(413, { error: "request_too_large" }, origin);
   if (body.length !== 0) return response(400, { error: "body_not_allowed" }, origin);
 
   const nonceBytes = decodeBase64Url(nonceText);
