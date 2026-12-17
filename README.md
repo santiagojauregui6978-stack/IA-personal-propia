@@ -279,3 +279,10 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - API v39 admite `request_id` en `POST /projects/:id/events` y responde conflicto HTTP 409 si la clave se reutiliza con contenido distinto. API activa, `verify_jwt=true`, SHA-256 `668b02c9ca3edcf44804dccf8c82b425b9617ffc4a478d4d0783c888f7a90aad`; fuente activa coincide exactamente con GitHub.
 - Migración `20261218010000_idempotent_project_event_logging.sql`, commit `a99b803a2dc36d9dc3a89d16924704c980aa2c05`; API commit `d8e2b5b63ef724a2f40df438dc5f2a0955314700`.
 - No se insertaron eventos ni se modificaron proyectos reales durante esta revisión. Pendiente: prueba con sesión autenticada y verificación visual/física en Chrome y Motorola.
+
+
+## Corrección de validación UUID en rutas de proyectos — 17-12-2026
+- Durante la revisión de la nueva clave idempotente se detectó que el validador UUID estaba declarado dentro del handler, después de algunas rutas que lo utilizaban. Por el orden de ejecución, esas rutas podían fallar al recibir `request_id` antes de alcanzar la declaración.
+- Se movió `validUuid` al ámbito superior del módulo, antes de todas las rutas. Así queda disponible para verificación de memoria de proyecto, actualización de plan, registro idempotente de eventos y rutas posteriores.
+- API v40 activa, `verify_jwt=true`, SHA-256 `91df84175819c5c0779fde91425aba2f0d327c6fdc974919c5ee33f2842ca23a`; fuente activa coincide exactamente con GitHub. Commit API `a6d99be36bd1369a4b7703fb2586ca87c2de61d0`.
+- La corrección fue desplegada; aún falta prueba HTTP autenticada de estas rutas. No se modificaron recuerdos, proyectos ni eventos reales.
