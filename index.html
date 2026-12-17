@@ -286,7 +286,7 @@ $('workOnProject').onclick=async()=>{
  try{const made=await api('/conversations','POST',{title:activeProject.name,project_id:activeProject.id});if(made.conversation){conversations.unshift(made.conversation);renderConversations();await openConversation(made.conversation.id);showScreen('chat')}}
  catch(e){err('projectError',e.message)}finally{$('workOnProject').disabled=false}
 };
-async async function sendDeviceCommand(commandType,payload){
+async function sendDeviceCommand(commandType,payload){
  const deviceId=$('commandDevice').value;
  if(!deviceId){err('commandStatus','Primero vinculá y seleccioná un teléfono activo.');return}
  const buttonStatus=$('commandStatus');
