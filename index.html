@@ -86,6 +86,24 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 <section id="screen-tasks" class="screen hidden"><div class="panel"><h1>Mis tareas</h1><p>Objetivos y trabajos que la IA podrá retomar.</p><div class="field"><input id="taskTitle" maxlength="160" placeholder="Nueva tarea u objetivo…"></div><div class="field"><textarea id="taskDescription" maxlength="4000" rows="3" placeholder="Detalle (opcional)"></textarea></div><div class="actions"><button id="addTask" type="button">＋ Agregar tarea</button></div><div id="taskList" class="task-list"></div><div id="taskError" class="error"></div></div></section>
 <section id="screen-memories" class="screen hidden"><div class="panel"><h1>Memorias</h1><p>Los recuerdos guardados y las nuevas propuestas quedan bajo tu control.</p><h2 style="font-size:17px;margin:22px 0 8px">Memorias guardadas</h2><div id="approvedMemoryList"></div><h2 style="font-size:17px;margin:22px 0 8px">Propuestas para revisar</h2><div id="memoryList"></div><div id="memoryError" class="error"></div></div></section>
 <section id="screen-files" class="screen hidden"><div class="panel"><h1>Taller de archivos</h1><p>Prepará un archivo desde el teléfono y descargalo. En esta primera etapa funciona sin subir tus datos a ningún servicio.</p><div class="field"><label for="fileName">Nombre del archivo</label><input id="fileName" maxlength="80" value="mi-documento" placeholder="Ej.: presupuesto-cliente"></div><div class="field"><label for="fileFormat">Formato</label><select id="fileFormat"><option value="csv">Planilla CSV (Excel)</option><option value="xlsx">Libro Excel (XLSX)</option><option value="pdf">Documento PDF</option><option value="md">Documento Markdown</option><option value="txt">Texto simple</option></select></div><div class="field"><label for="fileContent">Contenido</label><textarea id="fileContent" rows="12" placeholder="Escribí o pegá aquí los datos que querés guardar…"></textarea></div><div class="actions"><button id="downloadFile" type="button">Descargar archivo</button><button id="clearFile" class="secondary" type="button">Limpiar</button></div><div id="fileStatus" class="error" aria-live="polite"></div><p class="note">CSV: pegá filas y columnas separadas por punto y coma o comas. Los documentos se descargan directamente en tu dispositivo.</p></div></section>
+<section id="screen-phone" class="screen hidden"><div class="panel">
+<div class="section-heading"><div><h1>Control del teléfono</h1><p>Vinculá tu Motorola con una autorización temporal y segura.</p></div><button id="refreshDevices" class="secondary" type="button">Actualizar</button></div>
+<div class="panel" style="margin-top:16px;background:#101d2d">
+<h2 style="font-size:17px;margin:0 0 8px">Vincular un teléfono</h2>
+<p>Generá un código de un solo uso, válido durante 5 minutos. Pegalo en la aplicación Android IA Personal. No lo compartas con nadie.</p>
+<div class="actions"><button id="createPairingCode" type="button">Generar código de vínculo</button></div>
+<div id="pairingCodePanel" class="hidden" style="margin-top:14px">
+<label for="pairingCodeValue">Código temporal</label>
+<input id="pairingCodeValue" readonly spellcheck="false" style="font-family:monospace;letter-spacing:1px;font-size:15px">
+<div class="actions"><button id="copyPairingCode" class="secondary" type="button">Copiar código</button></div>
+<p id="pairingExpires" class="note"></p>
+</div>
+<div id="deviceError" class="error" aria-live="polite"></div>
+</div>
+<h2 style="font-size:17px;margin:22px 0 8px">Dispositivos vinculados</h2>
+<div id="deviceList" class="task-list"><p>Tocá Actualizar para consultar tus dispositivos.</p></div>
+<p class="note">La vinculación registra una clave segura del teléfono. Todavía no habilita órdenes remotas ni acceso a tus aplicaciones.</p>
+</div></section>
 </section>
 </main><div class="status">IA Personal · Motor Groq gratuito · Conversaciones privadas</div></div>
 <script type="module">
@@ -252,6 +270,87 @@ $('workOnProject').onclick=async()=>{
  try{const made=await api('/conversations','POST',{title:activeProject.name,project_id:activeProject.id});if(made.conversation){conversations.unshift(made.conversation);renderConversations();await openConversation(made.conversation.id);showScreen('chat')}}
  catch(e){err('projectError',e.message)}finally{$('workOnProject').disabled=false}
 };
+async function loadDevices(){
+ const list=$('deviceList');
+ list.replaceChildren();
+ err('deviceError','');
+ try{
+  const data=await deviceApi('/devices');
+  const devices=data.devices||[];
+  devices.forEach(device=>{
+   const row=document.createElement('div');
+   row.className='chatitem';
+   row.style.whiteSpace='normal';
+   row.style.display='flex';
+   row.style.alignItems='center';
+   row.style.justifyContent='space-between';
+   row.style.gap='10px';
+   const info=document.createElement('div');
+   const name=document.createElement('strong');
+   name.textContent=device.device_label||'Android';
+   const meta=document.createElement('p');
+   meta.style.fontSize='12px';
+   const state=device.status==='active'?'Activo':'Revocado';
+   const date=device.created_at?new Date(device.created_at).toLocaleString('es-AR'):'';
+   meta.textContent=state+' · Vinculado: '+date;
+   info.append(name,meta);
+   row.append(info);
+   if(device.status==='active'){
+    const revoke=document.createElement('button');
+    revoke.className='secondary';
+    revoke.textContent='Revocar';
+    revoke.onclick=async()=>{
+     if(!window.confirm('¿Revocar este teléfono? Dejará de estar autorizado.'))return;
+     revoke.disabled=true;
+     try{await deviceApi('/devices/'+device.id+'/revoke','POST',{});await loadDevices()}
+     catch(e){err('deviceError',e.message);revoke.disabled=false}
+    };
+    row.append(revoke);
+   }
+   list.append(row);
+  });
+  if(!devices.length){
+   const empty=document.createElement('p');
+   empty.textContent='Todavía no hay teléfonos vinculados.';
+   list.append(empty);
+  }
+ }catch(e){
+  err('deviceError',e.message);
+  const empty=document.createElement('p');
+  empty.textContent='No se pudo cargar la lista de dispositivos.';
+  list.append(empty);
+ }
+}
+$('createPairingCode').onclick=async()=>{
+ const button=$('createPairingCode');
+ button.disabled=true;
+ err('deviceError','');
+ try{
+  const data=await deviceApi('/pairing-sessions','POST',{});
+  latestPairingCode=data.pairing_code||'';
+  $('pairingCodeValue').value=latestPairingCode;
+  $('pairingCodePanel').classList.toggle('hidden',!latestPairingCode);
+  $('pairingExpires').textContent='Vence a las '+new Date(data.expires_at).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})+'. Si vence, generá uno nuevo.';
+  if(!latestPairingCode)throw new Error('El servidor no devolvió un código válido.');
+ }catch(e){
+  latestPairingCode='';
+  $('pairingCodePanel').classList.add('hidden');
+  err('deviceError',e.message);
+ }finally{button.disabled=false}
+};
+$('copyPairingCode').onclick=async()=>{
+ if(!latestPairingCode)return;
+ try{
+  await navigator.clipboard.writeText(latestPairingCode);
+  err('deviceError','Código copiado. Pegalo en la aplicación Android.');
+ }catch{
+  $('pairingCodeValue').focus();
+  $('pairingCodeValue').select();
+  err('deviceError','Seleccioné el código. Mantené presionado y elegí Copiar.');
+ }
+};
+$('refreshDevices').onclick=loadDevices;
+
 async function loadTasks(){
  try{const d=await api('/tasks');const list=$('taskList');list.replaceChildren();
  (d.tasks||[]).forEach(t=>{const row=document.createElement('div');row.className='chatitem';row.style.whiteSpace='normal';row.style.display='flex';row.style.justifyContent='space-between';row.style.alignItems='center';row.style.gap='8px';
@@ -300,7 +399,7 @@ $('logout').onclick=async()=>{await sb.auth.signOut();showApp(false);$('password
 async function createNewChat(){err('chatError','');try{const d=await api('/conversations','POST',{title:'Nueva conversación'});if(d.conversation){conversations.unshift(d.conversation);renderConversations();await openConversation(d.conversation.id);showScreen('chat')}}catch(e){err('chatError',e.message)}}
 $('newChat').onclick=createNewChat;$('historyNew').onclick=createNewChat;$('welcomeNew').onclick=createNewChat;
 function showScreen(name){document.querySelectorAll('.screen').forEach(s=>s.classList.add('hidden'));$('screen-'+name).classList.remove('hidden');document.querySelectorAll('.navbtn').forEach(b=>b.classList.toggle('active',b.dataset.screen===name));}
-document.querySelectorAll('.navbtn').forEach(b=>b.addEventListener('click',()=>showScreen(b.dataset.screen)));
+document.querySelectorAll('.navbtn').forEach(b=>b.addEventListener('click',()=>{showScreen(b.dataset.screen);if(b.dataset.screen==='phone')loadDevices()}));
 let responseMode=localStorage.getItem('ia-response-mode')||'write';let lastMessageWasVoice=false;
 function cleanTextForSpeech(value){
  return String(value||'')
