@@ -33,6 +33,7 @@ Se aplicaron tres migraciones aditivas al proyecto Supabase:
 - `20261217093912_support_android_spki_and_atomic_pairing`
 - `20261217094349_add_private_device_admin_rpcs`
 - `20261217100000_add_device_nonce_registration_rpc`
+- `20261217103000_add_device_verification_key_rpc`
 
 Tablas privadas:
 - `private.device_pairing_sessions`: desafíos temporales; guarda solo hash SHA-256 del código, vencimiento y marca de consumo.
@@ -51,7 +52,8 @@ Supabase Security Advisor no reportó problemas nuevos en estas tablas o RPC. S�
 
 - Se añadió `public.ia_personal_register_device_nonce`: inserta el nonce de forma atómica, rechaza repeticiones, exige que el dispositivo siga activo y actualiza `last_seen_at`.
 - La consulta de privilegios confirmó para esta RPC: `security_definer=false`, `anon_execute=false`, `authenticated_execute=false`, `service_role_execute=true`.
-- La Edge Function deberá verificar primero la firma ECDSA y solo entonces llamar a esta RPC. La RPC por sí sola no autentica una firma y no está expuesta a usuarios normales.
+- La Edge Function `ia-device-auth` verifica primero la firma ECDSA y solo entonces llama a esta RPC. La RPC por sí sola no autentica una firma y no está expuesta a usuarios normales.
+- La RPC `ia_personal_get_device_verification_key` entrega la clave pública solo a `service_role`; permite verificar firmas sin exponer la tabla privada.
 
 ## Edge Functions de emparejamiento — 2026-12-17
 
@@ -59,7 +61,7 @@ Se desplegaron y versionaron dos funciones independientes:
 - `ia-device-pairing-admin` v2, `verify_jwt=true`: valida la sesión del propietario; usa RPC `SECURITY INVOKER` con permisos solo de `service_role` para emitir un código aleatorio de 32 bytes con vencimiento de 5 minutos, listar hasta 50 dispositivos y revocar un dispositivo propio. El código se devuelve una sola vez y en la base solo queda su hash.
 - `ia-device-enroll` v1, `verify_jwt=false`: endpoint público mínimo para el primer vínculo; valida tamaño/formato del código y la clave SPKI P-256, calcula hashes y llama a la operación SQL atómica. No acepta owner_id y devuelve solo el identificador del dispositivo.
 - Los secretos de backend se leen desde variables de entorno de Edge Functions; no están en GitHub, frontend ni APK.
-- No se emitió ningún código, no se registró ningún teléfono y no se activaron órdenes remotas. El flujo aún necesita pruebas funcionales autenticadas y conexión desde Android.
+- No se emitió ningún código ni se registró un teléfono real todavía. El endpoint de autenticación firmada ya está desplegado; el flujo completo sigue pendiente de una prueba con un teléfono emparejado.
 
 
 ## Interfaz web y app Android — 2026-12-17
@@ -87,8 +89,9 @@ Se desplegaron y versionaron dos funciones independientes:
 - Contrato documentado en `android/DEVICE-REQUEST-PROTOCOL.md` (rama `android-companion-foundation`).
 - Define ECDSA P-256/SHA-256, canonicalización exacta, timestamp, nonce aleatorio, verificación del dispositivo activo y rechazo de repeticiones.
 - Se añadió `DeviceRequestSigner.kt`: obtiene la clave privada no exportable de Android Keystore, firma una solicitud canonicalizada y convierte la firma DER a formato raw de 64 bytes para Web Crypto.
-- El helper todavía no está conectado a la red ni a un endpoint. No se ejecutan órdenes remotas.
-- La siguiente compilación automática valida que el helper Kotlin compile. La firma aún requiere pruebas criptográficas de integración antes de usarse.
+- `ia-device-auth` v1, `verify_jwt=false`: endpoint con autenticación propia; valida UUID, timestamp de ±60 segundos, nonce de 32 bytes, firma ECDSA P-256, clave de dispositivo activo y registra el nonce solo después de verificar la firma. No devuelve propietario ni permite acciones.
+- La app Android incorpora el botón «Verificar identidad del teléfono» que firma un POST vacío a `/verify` y muestra el resultado. No ejecuta órdenes remotas.
+- La compilación automática valida esta integración Kotlin. La verificación criptográfica real requiere emparejar e instalar la app en el Motorola.
 
 ## Próximos pasos
 
