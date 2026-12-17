@@ -9,7 +9,7 @@ Primera base nativa para el Motorola Edge 60 Fusion y otros teléfonos Android c
 - Pantalla manual de pruebas; todavía no recibe órdenes externas.
 - Lista cerrada de destinos. No acepta órdenes externas ni intents arbitrarios.
 - No solicita permisos de micrófono, contactos, archivos, accesibilidad ni administración del dispositivo.
-- Usa Internet solo para enviar el código temporal y la clave pública al endpoint de emparejamiento HTTPS. No tiene servicio de fondo ni recibe órdenes remotas.
+- Usa Internet para el emparejamiento HTTPS y para verificar la identidad con solicitudes firmadas. No tiene servicio de fondo ni recibe órdenes remotas.
 
 ## Cómo abrir el proyecto
 
@@ -17,7 +17,7 @@ Abrir la carpeta `android` con Android Studio actualizado. Usar JDK 17 y permiti
 
 ## Límites deliberados
 
-Esta es una base de desarrollo, no un APK publicado ni una integración terminada con el motor de IA. La PWA todavía no envía órdenes a esta app. Se retiró deliberadamente la recepción por enlaces externos sin autenticar. La siguiente etapa diseñará un emparejamiento autenticado entre la sesión del propietario y el dispositivo, con permisos mínimos, órdenes firmadas/expirables y registro de actividad antes de habilitar el control remoto.
+Esta es una base de desarrollo, no un APK publicado ni una integración terminada con el motor de IA. La PWA todavía no envía órdenes a esta app. Se retiró deliberadamente la recepción por enlaces externos sin autenticar. El emparejamiento y la verificación de identidad firmada ya tienen su primera implementación en web/backend y Android; falta probarlos con un teléfono real. No se habilitaron órdenes remotas.
 
 No se implementa servicio de accesibilidad ni control oculto de otras aplicaciones. Las pantallas bancarias, autenticaciones biométricas, PIN, contraseñas y códigos de un solo uso quedan fuera del alcance de la IA. Si una app pide autenticación, la persona la completa directamente en la interfaz oficial.
 
@@ -30,4 +30,4 @@ No se implementa servicio de accesibilidad ni control oculto de otras aplicacion
 
 ## Estado de compilación
 
-La primera compilación detectó que Java compilaba con destino 1.8 y Kotlin con destino 17. Se alinearon ambos destinos en JVM 17 en `app/build.gradle.kts`; la compilación posterior terminó correctamente y generó el artefacto `ia-personal-android-debug` (17 dic 2026). Tras esa compilación se reforzó el límite de seguridad retirando la recepción de enlaces externos; esa última modificación requiere una nueva compilación.
+La compilación que incluye firma Android Keystore, emparejamiento y botón de verificación de identidad terminó correctamente en GitHub Actions (run `50025261463`). La versión más nueva agrega la cabecera publicable `apikey` también a la solicitud de verificación; su compilación está en curso (run `50025498933`).
