@@ -235,3 +235,28 @@ Prueba controlada de la RPC: dentro de una transacción revertida se simularon 1
 Se aplicó y registró la migración `20261217153000_index_device_owner_foreign_keys.sql`, que agrega índices compuestos para las claves foráneas `(device_id, owner_id)` de `private.device_commands` y `private.device_request_nonces`. La revisión posterior de asesores dejó de señalar esas dos claves foráneas como no indexadas (los hallazgos generales restantes corresponden a otras tablas del proyecto). No se eliminaron índices existentes.
 
 Los avisos de seguridad restantes siguen siendo los ya conocidos: RLS sin políticas en tablas privadas (modelo de denegación por defecto intencional), `pg_net` instalado en `public` y protección de contraseñas filtradas desactivada. No se modificaron porque requieren análisis separado y no son necesarios para el vínculo Android.
+
+
+## Auditoría del recorrido de órdenes — 2026-12-17
+
+Se revisó el flujo completo disponible en el código fuente y las funciones desplegadas: solicitud desde el chat, validación de intención, creación en cola privada, consulta firmada del Motorola, confirmación local, ejecución mediante Android Intent y registro del resultado.
+
+### Controles verificados
+- El chat solo ofrece la herramienta de teléfono si el último mensaje contiene una instrucción directa reconocida y menciona un destino permitido. La validación vuelve a comprobar el texto original antes de encolar.
+- La IA no elige un teléfono arbitrariamente: si no hay dispositivo activo, informa que falta vincularlo; si hay más de uno, no encola desde el chat.
+- La cola valida propietario, dispositivo activo, tipo y contenido exacto del comando, vencimiento e idempotencia.
+- La consulta de órdenes requiere firma del dispositivo, timestamp reciente y nonce único. La reclamación usa bloqueo de fila y SKIP LOCKED.
+- Una orden se presenta al usuario en un diálogo local no cancelable. Android vuelve a validar tipo y payload antes de actuar.
+- La secuencia del cliente es awaiting_confirmation → approved → executing → completed o failed. La RPC impide saltar directamente de pendiente a completed; solo permite completed desde executing.
+- El cliente solo informa completed después de que startActivity() retorna sin excepción. Esto acredita que Android aceptó iniciar la pantalla, no que una acción posterior dentro de WhatsApp, Chrome u otra app se haya completado.
+- La revocación cancela las órdenes pendientes y aprobadas, pero no falsea la cancelación de una orden que ya está executing.
+
+### Límites y fallos seguros observados
+- Si se pierde la conexión después de que el servidor registra executing, el comando puede quedar en ese estado. No se reintenta automáticamente porque la acción podría haberse iniciado; esto evita duplicar una apertura o declarar un resultado incierto como fallido.
+- Si vence el lease antes de ejecutar, una orden pendiente/aprobada puede volver a presentarse y requiere una nueva confirmación. Una confirmación anterior con lease vencido no sirve.
+- El estado completed es una declaración firmada del propio dispositivo, no una observación independiente del servidor. El servidor no puede demostrar por sí solo que la pantalla quedó visible.
+- El panel web encola órdenes manuales de prueba; el chat automatiza la selección solo cuando existe exactamente un dispositivo activo. Si hay varios, la selección debe hacerse desde el panel.
+- La prueba estática no reemplaza una prueba física: aún falta verificar en el Motorola el vínculo, la firma real, la recepción del diálogo, la apertura y el registro de estados.
+
+### Resultado de esta revisión
+No se detectó una ruta que permita al chat marcar una orden como ejecutada sin pasar por la confirmación local y el inicio de la actividad en el cliente oficial. No se modificaron datos, funciones, permisos, APK ni órdenes reales durante esta revisión. La siguiente etapa será cerrar la revisión de interfaz/estado visible y, cuando corresponda, hacer una prueba física controlada con el usuario presente.
