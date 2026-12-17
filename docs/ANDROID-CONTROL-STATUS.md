@@ -9,7 +9,7 @@ Actualizado: 2026-12-17
 - La app base compila correctamente en GitHub Actions.
 - La app Android permite acciones manuales locales predefinidas: abrir WhatsApp, Chrome, cámara, Bluetooth, ajustes y alarmas.
 - La app ya puede enviar el código temporal y la clave pública del teléfono a `ia-device-enroll` por HTTPS. El vínculo todavía no fue probado de extremo a extremo ni en el Motorola Edge 60 Fusion.
-- No recibe órdenes remotas y todavía no se instaló ni probó físicamente en el Motorola.
+- La app ahora incorpora consulta manual de órdenes y un diálogo de confirmación local; la compilación de esta nueva versión está en curso y todavía no se instaló ni probó físicamente en el Motorola.
 - Se retiró el mecanismo anterior de órdenes por enlaces profundos sin autenticación.
 - La app no solicita permisos de accesibilidad, contactos, SMS, administración del dispositivo ni permisos amplios de archivos.
 
@@ -63,7 +63,7 @@ Se desplegaron y versionaron dos funciones independientes:
 - `ia-device-pairing-admin` v2, `verify_jwt=true`: valida la sesión del propietario; usa RPC `SECURITY INVOKER` con permisos solo de `service_role` para emitir un código aleatorio de 32 bytes con vencimiento de 5 minutos, listar hasta 50 dispositivos y revocar un dispositivo propio. El código se devuelve una sola vez y en la base solo queda su hash.
 - `ia-device-enroll` v1, `verify_jwt=false`: endpoint público mínimo para el primer vínculo; valida tamaño/formato del código y la clave SPKI P-256, calcula hashes y llama a la operación SQL atómica. No acepta owner_id y devuelve solo el identificador del dispositivo.
 - Los secretos de backend se leen desde variables de entorno de Edge Functions; no están en GitHub, frontend ni APK.
-- No se emitió ningún código ni se registró un teléfono real todavía. El endpoint de autenticación firmada ya está desplegado; el flujo completo sigue pendiente de una prueba con un teléfono emparejado.
+- No se emitió ningún código ni se registró un teléfono real todavía. El emparejamiento, la autenticación firmada y la cola de órdenes están desplegados; el flujo completo sigue pendiente de una prueba con un teléfono emparejado.
 
 
 ## Interfaz web y app Android — 2026-12-17
@@ -120,12 +120,24 @@ Verificación:
 - La validación de payload exige campos obligatorios y rechaza paquetes o pantallas fuera de la lista permitida.
 - La cola aún no está conectada a un endpoint de recepción ni a la interfaz Android. No hay órdenes remotas activas ni se han creado órdenes reales.
 
+
+## API firmada y confirmación local — 2026-12-17
+
+- `ia-device-auth` v4, `verify_jwt=false`: además de `/verify`, admite `/commands/next` y `/commands/{id}/state`. Todas las rutas requieren firma ECDSA válida, dispositivo activo, timestamp dentro de 60 segundos y nonce no repetido. El cuerpo JSON de los cambios de estado también queda cubierto por la firma.
+- `/commands/next` reclama una orden mediante RPC atómica y devuelve solo una orden con lease vigente.
+- `/commands/{id}/state` aplica la máquina de estados en el servidor; no permite saltar de espera de confirmación a ejecución.
+- `ia-device-command-admin` v1, `verify_jwt=true`: acepta una solicitud de orden solo con JWT de usuario validado por Supabase Auth. El propietario se obtiene de la sesión, nunca de un `owner_id` enviado por el navegador.
+- La app Android añade «Buscar órdenes pendientes». El usuario debe tocar el botón; no hay servicio en segundo plano. Si existe una orden, aparece un diálogo con la acción exacta y botones «Autorizar» o «Rechazar».
+- Antes de abrir una pantalla, Android vuelve a validar el tipo y el payload contra su propia lista permitida. Registra autorización, inicio y resultado mediante nuevas solicitudes firmadas.
+- La ejecución solo abre actividades explícitas enumeradas; no envía mensajes, no compra, no paga, no borra archivos y no automatiza autenticaciones.
+- Esta versión no fue aún compilada correctamente ni probada en el teléfono. El primer intento de CI de un commit anterior falló por HTTP 429 de Maven Central; el nuevo build de la integración actual está en curso.
+
 ## Próximos pasos
 
 1. Probar emisión, vencimiento, consumo único, duplicados y revocación mediante pruebas controladas.
 2. Completar el primer emparejamiento con sesión real y Motorola, sin habilitar órdenes remotas.
 3. Implementar autenticación de solicitudes firmadas, validación atómica de nonces y auditoría.
-4. Conectar una API firmada para consultar y actualizar la cola, sin permitir ejecución antes de la confirmación local.
+4. Completar build, revisar el flujo firmado y probar emparejamiento/confirmación en el Motorola antes de activar órdenes.
 5. Probar primero órdenes locales de bajo riesgo, con revocación inmediata y confirmación explícita para efectos externos.
 
 ## Límites operativos
