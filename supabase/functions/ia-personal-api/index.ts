@@ -1,6 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+function validUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 function corsHeaders(origin: string | null) {
   const allowedOrigins = new Set([
     "https://nyoaaaapshdptqiwjtpv.supabase.co",
@@ -326,7 +330,6 @@ Deno.serve(async (req: Request) => {
     }
 
     const parts = path.split("/").filter(Boolean);
-    const validUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
     if (parts.length === 3 && parts[0] === "conversations" && parts[2] === "summary" && validUuid(parts[1]) && req.method === "GET") {
       const { data, error } = await supabase.rpc("ia_personal_get_conversation_summary_input", { p_conversation_id: parts[1] });
       if (error) return reply(400, { error: "request_failed", detail: error.message });
