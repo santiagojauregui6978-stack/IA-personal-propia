@@ -137,3 +137,8 @@ Estado de validación: el primer build detectó una propiedad Kotlin incorrecta 
 La migración `20261217110000_cancel_pending_device_commands_on_revoke.sql` actualizó `ia_personal_revoke_paired_device`: al revocar, cancela las órdenes `queued`, `awaiting_confirmation` y `approved`, elimina sus leases y registra `device_revoked`. No altera órdenes `executing`, porque no es posible garantizar que una acción ya iniciada se detenga. Se verificaron el estado permitido `cancelled` y los permisos de la RPC: SECURITY INVOKER, search_path vacío, ejecución solo para service_role.
 
 La migración se aplicó en Supabase y se guardó en la rama `main`. No se crearon filas de prueba ni se emitieron códigos o comandos reales.
+
+
+### Protección antiabuso del vínculo — 2026-12-17
+
+`ia-device-enroll` v3 aplica un límite atómico de 10 solicitudes por IP cada 10 minutos usando `cf-connecting-ip`, HMAC-SHA-256 y una RPC privada accesible solo por `service_role`. Si no llega el encabezado confiable, el endpoint falla cerrado. No se confía en `X-Forwarded-For` del cliente. El límite es una capa adicional, no una protección completa contra redes distribuidas.
