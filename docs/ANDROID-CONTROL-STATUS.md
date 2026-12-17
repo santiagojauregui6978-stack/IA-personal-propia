@@ -77,8 +77,8 @@ Se desplegaron y versionaron dos funciones independientes:
 
 ## Validación Android — 2026-12-17
 
-- La compilación Android del commit `511b384ea50511dced332d44732a3026eef79c97` terminó en **success** (run `50025261463`).
-- Artefacto generado: `ia-personal-android-debug`, ID `17102461970`, SHA-256 `33e992611b56a75331a6b80a23dd2d677f15a7f25814de09a1e202731ab5d138`.
+- La compilación Android más reciente del commit `540411472108b3adae60fb4e5f3db1f1434a491a` terminó en **success** (run `50025498933`).
+- Artefacto generado: `ia-personal-android-debug`, ID `17102197942`, SHA-256 `c120c3c9d895f4ed4a4bf2fdd3b1241e1f6fa0e4060992323d359e16dbd73928`.
 - El artefacto vence el 24-12-2026. Es una compilación de prueba; no está instalada ni probada en el Motorola.
 - La compilación anterior había fallado por una propiedad Kotlin mal nombrada; se corrigió y la nueva compilación terminó correctamente.
 - La pantalla web superó validación JavaScript, build y deploy de GitHub Pages en el run `50023382530`.
@@ -91,7 +91,7 @@ Se desplegaron y versionaron dos funciones independientes:
 - Se añadió `DeviceRequestSigner.kt`: obtiene la clave privada no exportable de Android Keystore, firma una solicitud canonicalizada y convierte la firma DER a formato raw de 64 bytes para Web Crypto.
 - `ia-device-auth` v3, `verify_jwt=false`: endpoint con autenticación criptográfica propia; valida UUID, timestamp de ±60 segundos, nonce de 32 bytes, firma ECDSA P-256, clave de dispositivo activo y registra el nonce solo después de verificar la firma. Limita el cuerpo a 8 KB incluso sin `Content-Length` y responde correctamente al preflight CORS. No devuelve propietario ni permite acciones.
 - La app Android incorpora el botón «Verificar identidad del teléfono» que firma un POST vacío a `/verify`, envía la clave publicable de Supabase y muestra el resultado. No ejecuta órdenes remotas.
-- La compilación Android del commit `540411472108b3adae60fb4e5f3db1f1434a491a` (run `50025498933`) sigue en ejecución; aún no hay APK de ese commit. La verificación criptográfica real requiere emparejar e instalar la app en el Motorola.
+- El commit más reciente añade también la cabecera publicable `apikey` a la solicitud firmada de verificación. La verificación criptográfica real requiere emparejar e instalar la app en el Motorola.
 
 ## Próximos pasos
 
