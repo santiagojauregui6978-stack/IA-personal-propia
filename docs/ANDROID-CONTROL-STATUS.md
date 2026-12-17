@@ -45,7 +45,7 @@ Verificación posterior a la migración:
 ## Edge Functions de emparejamiento — 2026-12-17
 
 Se desplegaron y versionaron dos funciones independientes:
-- `ia-device-pairing-admin` v1, `verify_jwt=true`: valida la sesión del propietario; permite emitir un código aleatorio de 32 bytes con vencimiento de 5 minutos, listar hasta 50 dispositivos y revocar un dispositivo propio. El código se devuelve una sola vez y en la base solo queda su hash.
+- `ia-device-pairing-admin` v2, `verify_jwt=true`: valida la sesión del propietario; usa RPC privadas para emitir un código aleatorio de 32 bytes con vencimiento de 5 minutos, listar hasta 50 dispositivos y revocar un dispositivo propio. El código se devuelve una sola vez y en la base solo queda su hash.
 - `ia-device-enroll` v1, `verify_jwt=false`: endpoint público mínimo para el primer vínculo; valida tamaño/formato del código y la clave SPKI P-256, calcula hashes y llama a la operación SQL atómica. No acepta owner_id y devuelve solo el identificador del dispositivo.
 - Los secretos de backend se leen desde variables de entorno de Edge Functions; no están en GitHub, frontend ni APK.
 - No se emitió ningún código, no se registró ningún teléfono y no se activaron órdenes remotas. El flujo aún necesita pruebas funcionales autenticadas y conexión desde Android.
@@ -55,6 +55,7 @@ Se desplegaron y versionaron dos funciones independientes:
 
 - La web ahora tiene una sección **Teléfono** para generar un código de emparejamiento de un solo uso, copiarlo, consultar dispositivos y revocar uno propio.
 - El código solo se muestra en la sesión actual, vence a los 5 minutos y no se guarda en el navegador.
+- Se añadió la migración `20261217094349_add_private_device_admin_rpcs.sql`; la Edge Function ya no consulta directamente tablas del esquema privado.
 - La app Android ahora genera una clave ECDSA P-256 en Android Keystore, conserva la clave privada allí y envía solo la clave pública SPKI al endpoint de inscripción por HTTPS.
 - Se añadió únicamente el permiso normal de Internet; no se añadieron permisos de contactos, SMS, accesibilidad, micrófono ni administración del dispositivo.
 - El código se pega manualmente en la app Android. No se implementó lectura QR.
