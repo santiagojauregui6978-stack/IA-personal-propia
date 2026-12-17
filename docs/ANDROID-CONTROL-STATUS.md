@@ -75,6 +75,15 @@ Se desplegaron y versionaron dos funciones independientes:
 - La compilación anterior había fallado por una propiedad Kotlin mal nombrada; se corrigió y la nueva compilación terminó correctamente.
 - La pantalla web superó validación JavaScript, build y deploy de GitHub Pages en el run `50023382530`.
 
+
+## Protocolo de solicitudes firmadas — diseño y helper Android
+
+- Contrato documentado en `android/DEVICE-REQUEST-PROTOCOL.md` (rama `android-companion-foundation`).
+- Define ECDSA P-256/SHA-256, canonicalización exacta, timestamp, nonce aleatorio, verificación del dispositivo activo y rechazo de repeticiones.
+- Se añadió `DeviceRequestSigner.kt`: obtiene la clave privada no exportable de Android Keystore, firma una solicitud canonicalizada y convierte la firma DER a formato raw de 64 bytes para Web Crypto.
+- El helper todavía no está conectado a la red ni a un endpoint. No se ejecutan órdenes remotas.
+- La siguiente compilación automática valida que el helper Kotlin compile. La firma aún requiere pruebas criptográficas de integración antes de usarse.
+
 ## Próximos pasos
 
 1. Probar emisión, vencimiento, consumo único, duplicados y revocación mediante pruebas controladas.
