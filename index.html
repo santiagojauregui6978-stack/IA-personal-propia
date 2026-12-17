@@ -503,8 +503,11 @@ function cleanTextForSpeech(value){
   .replace(/^\s*[-*+]\s+/gm,'')
   .replace(/^\s*\d+[.)]\s+/gm,'')
   .replace(/\*\*|__|~~|\*|_|#{1,6}\s|>\s?/g,'')
-  .replace(/\b(punto)(?:\s+punto){1,}\b/gi,', ')
-  .replace(/\.{2,}|…/g,', ')
+  .replace(/(?:\s*[.!?]\s*)?\bpunto(?:\s+punto){1,}\b(?:\s*[.!?])?/gi,', ')
+  .replace(/\.(?:\s*\.){1,}|…+/g,', ')
+  .replace(/\s+,/g,',')
+  .replace(/,\s*,+/g,', ')
+  .replace(/^,\s*|,\s*$/g,'')
   .replace(/\s*[-–—]{1,}\s*/g,', ')
   .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,' ')
   .replace(/\s+/g,' ').trim();
