@@ -327,3 +327,14 @@ Se revisaron las Edge Functions activas y los permisos de las funciones SQL priv
 No se hicieron llamadas a endpoints públicos, no se enviaron órdenes ni se modificaron credenciales o permisos.
 
 Los avisos restantes del asesor de seguridad siguen siendo: pg_net instalado en public y protección de contraseñas filtradas de Auth desactivada. No se cambió ninguno: mover una extensión requiere revisar sus dependencias y la protección de contraseñas modifica el comportamiento del inicio de sesión. Las cinco tablas privadas de dispositivos/órdenes con RLS sin políticas siguen siendo una denegación por defecto intencional.
+
+
+## Protección de consumo del chat — 2026-12-17
+
+- `ia-personal-api` desplegada en versión 25, con `verify_jwt=true`.
+- Antes de llamar al proveedor de IA, la ruta de chat consulta un límite atómico por propietario: máximo 20 respuestas por ventana fija de 60 segundos.
+- El límite usa `private.chat_rate_limits`; la tabla tiene RLS habilitado y no concede acceso directo a `anon` ni `authenticated`.
+- La RPC `public.ia_personal_check_chat_rate_limit(uuid)` es `SECURITY INVOKER`, `search_path=''` y ejecutable únicamente por `service_role`. La API ya autenticó al usuario y pasa el ID derivado del JWT; el cliente no puede elegir otro propietario.
+- Si la protección no responde, la API falla de forma cerrada y no llama al modelo. Si se supera el límite, devuelve HTTP 429 y tiempo de espera.
+- Prueba transaccional bajo `service_role`: solicitudes 1–20 permitidas, solicitud 21 bloqueada y tiempo de espera positivo. Se hizo rollback; quedaron cero filas de prueba.
+- No se enviaron mensajes reales al modelo ni se generaron consumos de Groq durante la prueba.
