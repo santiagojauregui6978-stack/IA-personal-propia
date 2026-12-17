@@ -275,3 +275,9 @@ Se agregó una consulta autenticada para que la interfaz web pueda conocer el es
 - «Completada» se describe con precisión: Android aceptó iniciar la pantalla solicitada; no certifica que una operación interna de esa aplicación haya terminado.
 
 Verificación: permisos de la RPC comprobados (`anon=false`, `authenticated=false`, `service_role=true`), `SECURITY INVOKER` confirmado y `search_path` vacío. No se consultaron órdenes reales ni se generaron órdenes de prueba. La interfaz aún requiere prueba en navegador y Motorola.
+
+### Corrección de interfaz — 2026-12-17
+
+Durante la integración se corrigió también la declaración de `sendDeviceCommand` para que sea `async`, ya que utiliza `await` al recuperar la sesión y enviar la orden. La consulta manual crea el botón de estado solo después de recibir un `command_id` válido. La interfaz no consulta de forma automática; cada actualización depende del toque del usuario. Cambio guardado en `index.html` (commit `08bf52d74a3b1b64df3640456b6ffcd9b2840a14`).
+
+La función administrativa quedó desplegada como versión 4 ACTIVE con `verify_jwt=true`. El despliegue de la función sí fue confirmado; todavía no se ha realizado una prueba desde navegador real ni desde el Motorola.
