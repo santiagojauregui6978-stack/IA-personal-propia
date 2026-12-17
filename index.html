@@ -17,7 +17,7 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 .composer{display:flex;gap:8px;align-items:flex-end}.composer textarea{min-height:50px;max-height:120px;resize:vertical}.composer button{min-width:52px;padding:14px}.status{font-size:12px;color:var(--muted);text-align:center;padding:12px 0 18px}
 @media(min-width:600px){.wrap{padding-left:24px;padding-right:24px}.panel{padding:24px}}
 
-.mainnav{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;background:#101d2d;border:1px solid var(--line);padding:6px;border-radius:16px;margin:0 0 14px;position:sticky;top:0;z-index:5}
+.mainnav{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;background:#101d2d;border:1px solid var(--line);padding:6px;border-radius:16px;margin:0 0 14px;position:sticky;top:0;z-index:5}
 .navbtn{background:transparent;color:var(--muted);padding:11px 5px;border-radius:11px;font-size:13px}
 .navbtn.active{background:#28483f;color:#d8fff0}
 .screen{animation:appear .18s ease}
@@ -50,9 +50,10 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 <nav class="mainnav" aria-label="Secciones">
 <button class="navbtn active" data-screen="chat">Chat</button>
 <button class="navbtn" data-screen="history">Historial</button>
+<button class="navbtn" data-screen="projects">Proyectos</button>
 <button class="navbtn" data-screen="tasks">Tareas</button>
 <button class="navbtn" data-screen="memories">Memorias</button>
- <button class="navbtn" data-screen="files">Archivos</button>
+<button class="navbtn" data-screen="files">Archivos</button>
 </nav>
 <section id="screen-chat" class="screen">
 <div class="panel chatpanel"><div class="chathead"><div><strong id="chatTitle">Tu asistente</strong><p id="chatSubtitle">Tu espacio privado, siempre a mano.</p></div><button id="newChat">＋ Nuevo</button></div>
@@ -61,6 +62,18 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 <div class="actions" style="align-items:center"><span style="color:var(--muted);font-size:13px">Cómo responde la IA:</span><button id="modeWrite" class="secondary" type="button" aria-pressed="true">✍️ Escribir</button><button id="modeSpeak" class="secondary" type="button" aria-pressed="false">🔊 Voz natural</button><button id="modeAuto" class="secondary" type="button" aria-pressed="false">✨ Automático</button></div><div class="composer"><textarea id="message" rows="1" placeholder="Escribí un mensaje…"></textarea><button id="mic" class="secondary" title="Dictar">🎙</button><button id="send" title="Enviar">➤</button></div><div id="chatError" class="error"></div></div>
 </section>
 <section id="screen-history" class="screen hidden"><div class="panel"><div class="section-heading"><div><h1>Tu historial</h1><p>Todas tus conversaciones, guardadas en privado.</p></div><button id="historyNew">＋ Nueva</button></div><div id="chatlist" class="history-list"></div></div></section>
+<section id="screen-projects" class="screen hidden"><div class="panel">
+<div class="section-heading"><div><h1>Proyectos</h1><p>Cada proyecto tiene su propia memoria, decisiones e historial.</p></div><button id="refreshProjects" class="secondary">Actualizar</button></div>
+<div class="field"><label for="projectName">Crear un proyecto</label><input id="projectName" maxlength="160" placeholder="Nombre del proyecto"></div>
+<div class="field"><textarea id="projectDescription" maxlength="4000" rows="2" placeholder="Objetivo y descripción (opcional)"></textarea></div>
+<div class="actions"><button id="createProject" type="button">＋ Crear proyecto</button></div><div id="projectError" class="error"></div>
+<h2 style="font-size:17px;margin:22px 0 8px">Tus proyectos</h2><div id="projectList" class="task-list"></div>
+<div id="projectDetail" class="panel hidden" style="margin-top:18px;background:#101d2d"><div class="section-heading"><div><h2 id="projectDetailName" style="margin:0;font-size:20px"></h2><p id="projectDetailDescription"></p></div><button id="projectBack" class="secondary">Volver</button></div>
+<p id="projectCurrentState" style="white-space:pre-wrap;margin-top:16px"></p><p id="projectNextStep" style="white-space:pre-wrap"></p>
+<div class="actions"><button id="workOnProject">Trabajar en este proyecto</button></div>
+<h3 style="font-size:15px;margin:22px 0 8px">Memoria del proyecto</h3><div id="projectMemoryList"></div>
+<h3 style="font-size:15px;margin:22px 0 8px">Últimos movimientos</h3><div id="projectEventList"></div>
+</div></div></section>
 <section id="screen-tasks" class="screen hidden"><div class="panel"><h1>Mis tareas</h1><p>Objetivos y trabajos que la IA podrá retomar.</p><div class="field"><input id="taskTitle" maxlength="160" placeholder="Nueva tarea u objetivo…"></div><div class="field"><textarea id="taskDescription" maxlength="4000" rows="3" placeholder="Detalle (opcional)"></textarea></div><div class="actions"><button id="addTask" type="button">＋ Agregar tarea</button></div><div id="taskList" class="task-list"></div><div id="taskError" class="error"></div></div></section>
 <section id="screen-memories" class="screen hidden"><div class="panel"><h1>Memorias</h1><p>Los recuerdos guardados y las nuevas propuestas quedan bajo tu control.</p><h2 style="font-size:17px;margin:22px 0 8px">Memorias guardadas</h2><div id="approvedMemoryList"></div><h2 style="font-size:17px;margin:22px 0 8px">Propuestas para revisar</h2><div id="memoryList"></div><div id="memoryError" class="error"></div></div></section>
 <section id="screen-files" class="screen hidden"><div class="panel"><h1>Taller de archivos</h1><p>Prepará un archivo desde el teléfono y descargalo. En esta primera etapa funciona sin subir tus datos a ningún servicio.</p><div class="field"><label for="fileName">Nombre del archivo</label><input id="fileName" maxlength="80" value="mi-documento" placeholder="Ej.: presupuesto-cliente"></div><div class="field"><label for="fileFormat">Formato</label><select id="fileFormat"><option value="csv">Planilla CSV (Excel)</option><option value="xlsx">Libro Excel (XLSX)</option><option value="pdf">Documento PDF</option><option value="md">Documento Markdown</option><option value="txt">Texto simple</option></select></div><div class="field"><label for="fileContent">Contenido</label><textarea id="fileContent" rows="12" placeholder="Escribí o pegá aquí los datos que querés guardar…"></textarea></div><div class="actions"><button id="downloadFile" type="button">Descargar archivo</button><button id="clearFile" class="secondary" type="button">Limpiar</button></div><div id="fileStatus" class="error" aria-live="polite"></div><p class="note">CSV: pegá filas y columnas separadas por punto y coma o comas. Los documentos se descargan directamente en tu dispositivo.</p></div></section>
@@ -73,7 +86,7 @@ const SUPABASE_KEY='sb_publishable_ZjXRaBQQ-jRr8rZwYF-R1A_4e0-KsXL';
 const API=SUPABASE_URL+'/functions/v1/ia-personal-api';
 const sb=createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
-let current=null, conversations=[];
+let current=null, conversations=[], projects=[], activeProject=null;
 function err(id,msg){$(id).textContent=msg||''}
 function showApp(on){$('login').classList.toggle('hidden',on);$('app').classList.toggle('hidden',!on);$('logout').classList.toggle('hidden',!on)}
 async function api(path,method='GET',body){
@@ -90,10 +103,72 @@ function addBubble(role,content){
  const s=document.createElement('small');s.textContent=role==='user'?'VOS':'IA PERSONAL';d.append(s,document.createTextNode(content));$('messages').append(d);$('messages').scrollTop=$('messages').scrollHeight;
 }
 async function loadConversations(){
+ await loadProjects();
  const data=await api('/conversations');conversations=data.conversations||[];
  if(!conversations.length){const made=await api('/conversations','POST',{title:'Primera conversación'});if(made.conversation)conversations=[made.conversation]}
  current=conversations[0]?.id||null;renderConversations();if(current)await openConversation(current);else $('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>¿En qué trabajamos?</h1><p>Iniciá una conversación cuando quieras.</p></div>';showScreen('chat');await loadTasks();await loadApprovedMemories();await loadMemoryProposals();
 }
+async function loadProjects(){
+ try{
+  let data=await api('/projects');projects=data.projects||[];
+  if(!projects.length){
+   const defaults=[
+    {slug:'ia-personal-propia',name:'IA Personal Propia',description:'Cerebro central: memoria, autonomía, herramientas y fábrica para construir proyectos.'},
+    {slug:'vendedor-ia',name:'Vendedor IA',description:'Sistema comercial multi-rubro, automatizado y conectado a la memoria central.'}
+   ];
+   for(const p of defaults){try{await api('/projects','POST',p)}catch(e){if(!String(e.message).includes('duplicate'))throw e}}
+   data=await api('/projects');projects=data.projects||[];
+  }
+  renderProjects();
+ }catch(e){err('projectError',e.message)}
+}
+function renderProjects(){
+ const list=$('projectList');list.replaceChildren();
+ projects.forEach(p=>{
+  const b=document.createElement('button');b.className='chatitem';b.style.whiteSpace='normal';b.style.textAlign='left';b.style.width='100%';
+  const title=document.createElement('strong');title.textContent=p.name;
+  const desc=document.createElement('div');desc.style.color='var(--muted)';desc.style.fontSize='12px';desc.style.marginTop='4px';desc.textContent=p.description||'Sin descripción';
+  const state=document.createElement('div');state.style.fontSize='12px';state.style.marginTop='5px';state.textContent='Estado: '+(p.status==='active'?'Activo':p.status==='paused'?'Pausado':p.status==='completed'?'Completado':'Archivado');
+  b.append(title,desc,state);b.onclick=()=>openProject(p.id);list.append(b);
+ });
+ if(!projects.length){const p=document.createElement('p');p.textContent='Todavía no hay proyectos.';list.append(p)}
+}
+async function openProject(id){
+ activeProject=projects.find(p=>p.id===id);if(!activeProject)return;
+ err('projectError','');$('projectDetail').classList.remove('hidden');$('projectDetailName').textContent=activeProject.name;
+ $('projectDetailDescription').textContent=activeProject.description||'';
+ $('projectCurrentState').textContent=activeProject.current_state?'Situación actual: '+activeProject.current_state:'Situación actual: todavía no registrada.';
+ $('projectNextStep').textContent=activeProject.next_step?'Próximo paso: '+activeProject.next_step:'Próximo paso: pendiente de definir.';
+ $('projectMemoryList').replaceChildren();$('projectEventList').replaceChildren();
+ try{
+  const d=await api('/projects/'+id+'/context');const ctx=d.context||{};
+  const p=ctx.project||activeProject;
+  $('projectCurrentState').textContent='Situación actual: '+(p.current_state||'Todavía no registrada.');
+  $('projectNextStep').textContent='Próximo paso: '+(p.next_step||'Pendiente de definir.');
+  (ctx.memory||[]).forEach(m=>{const row=document.createElement('div');row.className='chatitem';row.style.whiteSpace='normal';row.style.marginTop='7px';
+   const h=document.createElement('strong');h.textContent=m.title+' · '+m.type;
+   const body=document.createElement('p');body.textContent=m.content;
+   const meta=document.createElement('p');meta.style.fontSize='11px';meta.textContent=(m.verification_status==='confirmed'?'Confirmado':m.verification_status==='externally_verified'?'Verificado externamente':'Pendiente de confirmar')+' · Confianza '+m.confidence+'/5';
+   row.append(h,body,meta);$('projectMemoryList').append(row)});
+  if(!(ctx.memory||[]).length){const p0=document.createElement('p');p0.textContent='Todavía no hay recuerdos guardados en este proyecto.';$('projectMemoryList').append(p0)}
+  (ctx.recent_events||[]).forEach(ev=>{const row=document.createElement('div');row.className='chatitem';row.style.whiteSpace='normal';row.style.marginTop='6px';const h=document.createElement('strong');h.textContent=ev.title;const d0=document.createElement('p');d0.textContent=ev.details||ev.type;row.append(h,d0);$('projectEventList').append(row)});
+  if(!(ctx.recent_events||[]).length){const p0=document.createElement('p');p0.textContent='Todavía no hay movimientos registrados.';$('projectEventList').append(p0)}
+ }catch(e){err('projectError',e.message)}
+}
+$('projectBack').onclick=()=>{$('projectDetail').classList.add('hidden');activeProject=null};
+$('refreshProjects').onclick=loadProjects;
+$('createProject').onclick=async()=>{
+ const name=$('projectName').value.trim();if(!name){err('projectError','Escribí el nombre del proyecto.');return}
+ const slug=name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
+ $('createProject').disabled=true;err('projectError','');
+ try{await api('/projects','POST',{name,slug,description:$('projectDescription').value.trim()});$('projectName').value='';$('projectDescription').value='';await loadProjects()}
+ catch(e){err('projectError',e.message)}finally{$('createProject').disabled=false}
+};
+$('workOnProject').onclick=async()=>{
+ if(!activeProject)return;$('workOnProject').disabled=true;
+ try{const made=await api('/conversations','POST',{title:activeProject.name,project_id:activeProject.id});if(made.conversation){conversations.unshift(made.conversation);renderConversations();await openConversation(made.conversation.id);showScreen('chat')}}
+ catch(e){err('projectError',e.message)}finally{$('workOnProject').disabled=false}
+};
 async function loadTasks(){
  try{const d=await api('/tasks');const list=$('taskList');list.replaceChildren();
  (d.tasks||[]).forEach(t=>{const row=document.createElement('div');row.className='chatitem';row.style.whiteSpace='normal';row.style.display='flex';row.style.justifyContent='space-between';row.style.alignItems='center';row.style.gap='8px';
@@ -131,7 +206,7 @@ async function loadConversationSummary(id){
  catch(e){console.warn('No se pudo cargar el resumen de conversación',e.message)}
 }
 async function openConversation(id){
- err('chatError','');current=id;renderConversations();const c=conversations.find(x=>x.id===id);$('chatTitle').textContent=c?.title||'Conversación';$('messages').replaceChildren();
+ err('chatError','');current=id;renderConversations();const c=conversations.find(x=>x.id===id);const linkedProject=projects.find(p=>p.id===c?.project_id);$('chatTitle').textContent=c?.title||'Conversación';$('chatSubtitle').textContent=linkedProject?'Proyecto: '+linkedProject.name:'Tu espacio privado, siempre a mano.';$('messages').replaceChildren();
  try{const data=await api('/conversations/'+id+'/messages');(data.messages||[]).forEach(m=>addBubble(m.role,m.content));if(!(data.messages||[]).length){const w=document.createElement('div');w.className='welcome';w.innerHTML='<div class="welcome-mark">✦</div><h1>Empecemos</h1><p>Escribí tu primer mensaje abajo.</p>'; $('messages').append(w)}await loadConversationSummary(id)}
  catch(e){err('chatError',e.message)}
 }
