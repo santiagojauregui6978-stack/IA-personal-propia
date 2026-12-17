@@ -359,3 +359,13 @@ Este diseño todavía **no está implementado ni autorizado para activar limpiez
 
 ### Estado
 No se agregó ninguna columna, no se cambió ninguna RPC ni ruta, no se cambió el almacenamiento del navegador, no se purgó información y no se programó limpieza. El worker permanece pausado.
+
+
+## Inspección de almacenamiento persistente de reintentos — 17-12-2026
+- Se localizó la fuente desplegada real de la PWA: Edge Function `ia-personal-web`, versión 31, SHA-256 `f7cd2753eb1e3713e47ca65f7888e1457efb174081b4b434c901e5eb2ee1ddbf`. El repositorio GitHub accesible no contiene esa fuente: su árbol principal solo muestra una aplicación web básica (`index.html`, `app.js`, etc.). No se debe editar ni desplegar desde esos archivos como si fueran la PWA v31.
+- La fuente activa confirma tres mecanismos pendientes: `createOnce`, `taskStatusOnce` y `saveMessageOnce`. Los tres guardan primero en `sessionStorage`, conservan la clave ante errores y la eliminan solo tras respuesta exitosa.
+- La clave de creación se forma con un espacio `ia-personal-pending-create:${slot}`; estado de tarea con `ia-personal-pending-task-status:${slot}`; mensaje con `ia-personal-pending-message:${conversationId}`. No se observó que estas claves incluyan explícitamente el ID del usuario autenticado. Aunque los UUID de conversación/tarea reducen colisiones, los slots de creación y estado deben aislarse por cuenta.
+- La autenticación usa `sb.auth.getSession()` y el evento `onAuthStateChange`. Por tanto, la implementación futura puede obtener `session.user.id` antes de acceder al almacenamiento y usarlo como parte de cada clave. No guardar tokens ni datos de sesión en IndexedDB.
+- Diseño elegido para la siguiente implementación: IndexedDB, con almacén de pendientes y clave primaria compuesta por usuario + tipo de operación + slot/recurso. Persistir únicamente fingerprint y UUID de solicitud; no guardar tokens ni contenido sensible. Mantener el registro al cerrar sesión y al cambiar de cuenta, de modo que cada usuario recupere solo sus propias claves al volver a autenticarse. Eliminar un pendiente únicamente después de una respuesta HTTP exitosa inequívoca; ante error de red, timeout o respuesta ambigua, conservarlo.
+- Si IndexedDB no está disponible, fallback temporal a `sessionStorage` con el mismo aislamiento por usuario; informar internamente que no se garantiza recuperación tras cerrar pestaña. Nunca generar silenciosamente otra clave para una operación cuyo resultado sea ambiguo.
+- **No se modificó ni desplegó la PWA v31**, no se alteró la base de datos y no se activó ningún proceso automático. Antes de implementar hay que incorporar la fuente exacta de la Edge Function al control de versiones para que GitHub y producción no diverjan.
