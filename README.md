@@ -286,3 +286,13 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Se movió `validUuid` al ámbito superior del módulo, antes de todas las rutas. Así queda disponible para verificación de memoria de proyecto, actualización de plan, registro idempotente de eventos y rutas posteriores.
 - API v40 activa, `verify_jwt=true`, SHA-256 `91df84175819c5c0779fde91425aba2f0d327c6fdc974919c5ee33f2842ca23a`; fuente activa coincide exactamente con GitHub. Commit API `a6d99be36bd1369a4b7703fb2586ca87c2de61d0`.
 - La corrección fue desplegada; aún falta prueba HTTP autenticada de estas rutas. No se modificaron recuerdos, proyectos ni eventos reales.
+
+
+
+## Corrección de idempotencia en verificación de memorias de proyecto — 17-12-2026
+- La auditoría encontró que la RPC idempotente de verificación comparaba solamente el texto del evento al reutilizar un `request_id`. Una clave usada por error en otro recuerdo del mismo proyecto podía confundirse con un reintento válido si ambos compartían el mismo estado.
+- Se corrigió la función para comparar también el tipo de evento, título y `related_memory_id`, además del detalle. Si la clave pertenece a otra operación o recuerdo, ahora rechaza el reintento con `idempotency_key_payload_mismatch`.
+- Migración `20261218020000_harden_project_memory_verification_idempotency.sql` aplicada y guardada en GitHub. Verificación posterior: función `SECURITY INVOKER`, `search_path` vacío, `anon` sin EXECUTE y `authenticated`/`service_role` con EXECUTE.
+- La interfaz ya usa `createOnce` para confirmar recuerdos de proyecto. El endpoint de registro de eventos existe y acepta `request_id`, pero la PWA no tiene todavía una acción de usuario que lo invoque directamente.
+- Las acciones de aprobar/rechazar propuestas y archivar memorias no llevan clave desde la PWA; la seguridad ante repetición se apoya en RPC transaccionales: la misma decisión devuelve el estado ya decidido, la decisión contraria se rechaza y archivar devuelve la fecha existente.
+- No se modificaron recuerdos ni proyectos reales. No se ejecutó una prueba autenticada de navegador; queda pendiente la validación end-to-end en Chrome/Motorola.
