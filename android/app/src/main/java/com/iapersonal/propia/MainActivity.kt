@@ -188,6 +188,7 @@ class MainActivity : Activity() {
                     readTimeout = 15000
                     doOutput = true
                     setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Accept", "application/json")
                 }
