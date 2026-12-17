@@ -158,3 +158,13 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Verificación estática de fuente activa y sincronización GitHub. No se enviaron mensajes reales ni se consumió cuota del modelo; falta probar fallos controlados desde navegador/Android.
 
 - Ajuste de robustez en PWA v20: si un reintento seguro vuelve a fallar por una condición que sigue clasificada como segura, el botón «Reintentar respuesta» permanece disponible. Se verificó que el botón se vuelve a insertar en la interfaz después de actualizar el mensaje de error. SHA-256 activo v20: `82c4f7536113d92479a8d46d93eed7de21d759cb5c8ac00f5530559169fe2355`. Commit de fuente GitHub: `e6b6876ad0012e0f77a868f86dd01d1e726ff1d1`.
+
+
+
+## Control concurrente de tareas — 17-12-2026
+- La función `ia_personal_set_task_status` ahora recibe el estado esperado y bloquea la fila con `FOR UPDATE`. Si otra acción ya cambió la tarea, devuelve el conflicto `task_status_conflict` sin sobrescribir el estado ni duplicar eventos. Repetir el mismo estado no agrega un evento nuevo.
+- API v28 agregó el estado esperado en la llamada RPC; API v29 traduce el conflicto de concurrencia a HTTP 409 con un mensaje claro. API v29 activa, `verify_jwt=true`, SHA-256 `73ec7f7905029443c8c04de0996d2d53705cdd9342b5f28fe1e29a34a2b4f686`. Fuente sincronizada con GitHub; commit API v28 `9bd85085cd36d93ff9c0a861b77cfc6844eba02c`, commit API v29 `a43105235319fabd299293c842501a29b25e70aa`.
+- PWA v21 envía el estado que vio al cargar la tarea. PWA v22 deshabilita también los botones alternativos mientras se procesa una acción de tarea o una decisión de memoria, evitando dobles toques en la misma tarjeta. PWA v22 activa, SHA-256 `5a32ace67a3221872975fadf603a97365225f1f20ac587a09947db4a02a13457`; commits GitHub PWA v21 `30213b2cb52e90e6eee740264482da9dc2bcd273`, PWA v22 `5e0ed8f85258aa703dcf74104e7ea29915ed4fc6`.
+- Migraciones registradas y guardadas en GitHub: `20261217162332_serialize_task_status_transitions.sql` y `20261217162445_preserve_task_schedule_when_paused.sql`. La segunda conserva `next_run_at` al pausar, porque la columna no admite NULL; el worker ya filtra por estados activos.
+- Prueba transaccional con tarea temporal: transición pendiente→pausada correcta; un segundo cambio usando estado esperado obsoleto fue rechazado; el estado final permaneció pausado y solo se generó un evento de cambio. La transacción terminó en ROLLBACK, sin dejar tareas ni eventos de prueba.
+- Falta probar los controles desde Chrome/Android y verificar el comportamiento visual en el Motorola. No se ejecutaron órdenes del teléfono ni se modificaron datos reales del usuario.
