@@ -21,7 +21,7 @@ La versión de GitHub Pages es el primer prototipo estático y no es la aplicaci
 
 ## Estado técnico
 - PWA privada: función `ia-personal-web` versión 15 activa. Se corrigieron las rutas del manifiesto, icono y trabajador de servicio para que apunten a las rutas reales de Supabase.
-- API privada: función `ia-personal-api` versión 26 activa y con JWT obligatorio; las respuestas incluyen `Cache-Control: no-store`.
+- API privada: función `ia-personal-api` versión 27 activa y con JWT obligatorio; las respuestas incluyen `Cache-Control: no-store`.
 - La clave de Groq se mantiene como secreto de servidor `GROQ_API_KEY`; no se incluye en el navegador ni en el repositorio.
 - No se configuró una tarjeta ni facturación de pago para este proyecto.
 - El trabajador autónomo en segundo plano todavía no está activado. El cron permanece pausado hasta completar las pruebas y autorizar expresamente su activación.
@@ -61,3 +61,9 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Desplegada `ia-personal-api` versión 26, con `verify_jwt=true`.
 - Se recuperó la fuente desplegada y se verificó que coincide exactamente con GitHub; también se confirmó que conserva la validación del usuario y el límite de 20 respuestas por minuto.
 - Verificación estática completada. Todavía falta una prueba HTTP/navegador real con sesión del propietario.
+
+## Límite de tamaño de mensajes — 17-12-2026
+- La API privada rechaza con HTTP 413 los mensajes de más de 6.000 caracteres antes de guardarlos.
+- El límite coincide con el máximo de caracteres que el chat incorpora por mensaje al contexto del modelo; evita almacenar mensajes enormes que luego se procesarían solo parcialmente.
+- Desplegada `ia-personal-api` versión 27 con JWT obligatorio. Se verificó que la fuente activa coincide exactamente con GitHub y conserva `Cache-Control: no-store`.
+- La validación fue estática; no se envió un mensaje de prueba ni se consumió cuota del modelo.
