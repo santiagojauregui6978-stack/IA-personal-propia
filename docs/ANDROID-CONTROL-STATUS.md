@@ -294,3 +294,5 @@ Se cerró la primera parte de la integración para que el chat pueda consultar e
 - No hay polling, consultas automáticas ni tareas en segundo plano. Las órdenes antiguas quedan con `conversation_id` nulo y no se atribuyen retrospectivamente a ninguna conversación.
 
 Verificación pendiente: pruebas funcionales con dos cuentas/conversaciones, confirmación del flujo desde navegador y revisión de publicación de Pages. No se crearon órdenes reales ni se probó el Motorola.
+
+- Corrección de detección en `ia-personal-api` versión 23: «mostrame WhatsApp» ya no activa por error la herramienta de consulta de estado; esta requiere una expresión explícita de consulta/revisión/estado. La herramienta de abrir aplicaciones sigue sujeta a la instrucción directa y a confirmación local.
