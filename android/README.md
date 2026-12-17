@@ -39,10 +39,12 @@ No se implementa servicio de accesibilidad ni control oculto de otras aplicacion
 
 - La cola privada y sus RPC están creadas en Supabase.
 - `ia-device-auth` v4 verifica firmas y ofrece rutas firmadas para consultar y actualizar órdenes.
-- `ia-device-command-admin` v1 acepta solicitudes de órdenes solo con JWT de usuario válido.
-- La app Android tiene la interfaz de consulta y confirmación local.
-- No se creó ninguna orden real ni se vinculó un teléfono físico durante el desarrollo.
+- `ia-device-command-admin` v2 acepta solicitudes de órdenes solo con JWT de usuario válido.
+- `ia-device-enroll` v1 recibe el código de un solo uso y registra la clave pública del teléfono.
+- `ia-device-pairing-admin` v2 permite crear códigos, listar dispositivos y revocarlos desde la web autenticada.
+- La app Android consulta manualmente órdenes, solicita confirmación local y registra el resultado.
+- La integración de extremo a extremo todavía no se probó con un teléfono físico; no se creó ninguna orden real.
 
 ## Estado de compilación
 
-La versión con consulta manual y confirmación local compiló correctamente en GitHub Actions (run `50026852169`). Artefacto `ia-personal-android-debug`, ID `17102409619`, SHA-256 `590313381abe46221001a45877eb223f6a2fe161e9bbd977edf0c07f17f9e998`, disponible hasta el 24-12-2026. La compilación confirma el código, pero no sustituye la prueba real en el Motorola. No se instaló todavía.
+La versión anterior con consulta manual y confirmación local compiló correctamente en GitHub Actions (run `50026852169`). El cambio posterior de textos de estado debe volver a compilarse antes de distribuir un APK actualizado. La compilación no sustituye la prueba real en el Motorola. No se instaló todavía.
