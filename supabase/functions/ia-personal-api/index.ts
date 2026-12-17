@@ -272,10 +272,13 @@ Deno.serve(async (req: Request) => {
     const taskStatus = path.match(/^\/tasks\/([0-9a-f-]{36})\/status$/i);
     if (req.method === "POST" && taskStatus) {
       const body = await req.json().catch(() => ({}));
-      if (typeof body.status !== "string") return reply(400, { error: "status_required" });
+      const allowedTaskStatuses = ["pending", "in_progress", "paused", "completed", "cancelled"];
+      if (!allowedTaskStatuses.includes(body.status)) return reply(400, { error: "invalid_status" });
+      if (!allowedTaskStatuses.includes(body.expected_status)) return reply(400, { error: "expected_status_required" });
       const { data, error } = await supabase.rpc("ia_personal_set_task_status", {
         p_task_id: taskStatus[1], p_status: body.status,
         p_note: typeof body.note === "string" ? body.note : "",
+        p_expected_status: body.expected_status,
       });
       if (error) return reply(400, { error: "request_failed", detail: error.message });
       return reply(200, { task: data?.[0] ?? null });
