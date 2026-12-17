@@ -181,3 +181,10 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - No se hicieron pruebas reales desde Chrome/Android ni se crearon datos de trabajo reales. La verificación física de la PWA y la experiencia de usuario en el Motorola siguen pendientes.
 
 - Auditoría posterior: `ia_personal_update_project_plan` también registraba `plan_updated`, ausente en el CHECK de eventos. Se incorporó el tipo mediante la migración `20261217165200_allow_project_plan_update_event.sql`; prueba transaccional de actualización del plan y registro del evento aprobada con rollback.
+
+## Protección contra memorias duplicadas — 17-12-2026
+- Se agregaron índices únicos parciales para propuestas pendientes, memorias personales activas y memorias activas de cada proyecto, comparando título y contenido sin distinguir mayúsculas/minúsculas. Antes de crearlos se comprobó que no existieran grupos duplicados.
+- Las RPC de propuestas personales y de proyecto ahora toleran inserciones simultáneas y solo cuentan/registan eventos cuando efectivamente insertan una memoria nueva. Aprobar una propuesta que ya existe como memoria activa no vuelve a insertar la misma memoria.
+- Agregar una memoria directa a un proyecto devuelve el registro existente cuando ya existe el mismo título/contenido; no crea un segundo evento de alta. La inserción nueva sigue registrando su evento una sola vez.
+- Migraciones: `20261217165300_protect_memory_creation_from_concurrent_duplicates.sql`, `20261217165400_fix_project_memory_idempotent_conflict_handling.sql` y `20261217165500_avoid_duplicate_project_memory_events.sql`.
+- Pruebas transaccionales con rollback: propuestas personales repetidas (1 creación y luego 0), memorias de proyecto directas repetidas (mismo ID y un solo evento), propuestas de memoria de proyecto repetidas (1 y luego 0), y aprobación de una propuesta cuando la memoria ya existía (una sola memoria activa). No quedaron datos de prueba.
