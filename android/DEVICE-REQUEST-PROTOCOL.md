@@ -1,6 +1,6 @@
 # Protocolo de solicitudes firmadas del teléfono
 
-Estado: diseño técnico; todavía no habilita control remoto.
+Estado: implementación inicial del protocolo; todavía no habilita control remoto.
 Fecha: 2026-12-17.
 
 ## Objetivo
@@ -76,6 +76,7 @@ La verificación criptográfica se realiza en la Edge Function; `ia_personal_reg
 - Edge Function `ia-device-auth` desplegada; verifica firma, vigencia, dispositivo activo y nonce único.
 - RPC de consulta de clave pública y RPC de registro atómico de nonce aplicadas, restringidas a `service_role`.
 - La app incluye un botón de prueba que consulta `/verify` después del emparejamiento.
+- Tanto inscripción como verificación envían la clave publicable `apikey` del proyecto Supabase; no es una clave secreta.
 
 ## No implementado aún
 
