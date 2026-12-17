@@ -134,12 +134,23 @@ Verificación:
 - La compilación Android de la interfaz de consulta y confirmación terminó en **success** (run `50026852169`, commit `cdee8b88eeb8f1f32892bed14241eab0edf07f79`). Artefacto `ia-personal-android-debug`, ID `17102409619`, SHA-256 `590313381abe46221001a45877eb223f6a2fe161e9bbd977edf0c07f17f9e998`, vence el 24-12-2026.
 - La publicación web de los controles de prueba terminó en **success** (run `50027020467`, commit `6dcc353b5422778c5f05f1b82fe63d77ccdc8d7d`).
 
+
+## Órdenes desde el chat de IA Personal — 2026-12-17
+
+- `ia-personal-api` v21 ofrece la herramienta `queue_phone_command` únicamente cuando el último mensaje contiene una orden directa y un destino permitido (WhatsApp, Chrome, cámara, Bluetooth, ajustes o alarmas).
+- El servidor vuelve a validar el verbo y el destino en el texto original; no confía solo en los argumentos que propone el modelo.
+- La API busca dispositivos del propietario mediante RPC interna. Si no hay ninguno activo, no crea una orden; si hay más de uno activo, pide elegir desde la sección Teléfono.
+- Si hay un único dispositivo activo, crea una orden con idempotencia y vencimiento de 2 minutos. El chat informa que quedó pendiente y que todavía requiere confirmación física.
+- Frases como «continuá», preguntas o sugerencias no activan la herramienta.
+- La herramienta no ejecuta directamente ninguna acción en Android; solo encola. La app debe consultar manualmente y el usuario debe autorizar en el diálogo local.
+- La versión 21 está desplegada con `verify_jwt=true`. El código fuente se guardó en GitHub en `supabase/functions/ia-personal-api/index.ts`.
+
 ## Próximos pasos
 
 1. Probar emisión, vencimiento, consumo único, duplicados y revocación mediante pruebas controladas.
 2. Completar el primer emparejamiento con sesión real y Motorola, sin habilitar órdenes remotas.
 3. Implementar autenticación de solicitudes firmadas, validación atómica de nonces y auditoría.
-4. Completar build, revisar el flujo firmado y probar emparejamiento/confirmación en el Motorola antes de activar órdenes.
+4. Completar build, revisar el flujo firmado y probar emparejamiento/confirmación en el Motorola antes de usar órdenes desde el chat.
 5. Probar primero órdenes locales de bajo riesgo, con revocación inmediata y confirmación explícita para efectos externos.
 
 ## Límites operativos
