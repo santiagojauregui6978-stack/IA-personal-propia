@@ -71,18 +71,13 @@ Deno.serve(async (req: Request) => {
       const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
       const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
 
-      // Keep at most one currently usable challenge per owner.
-      const { error: cleanupError } = await admin
-        .from("device_pairing_sessions")
-        .delete()
-        .eq("owner_id", ownerId)
-        .is("consumed_at", null);
-      if (cleanupError) return json(500, { error: "pairing_creation_failed" }, origin);
-
-      const { error: insertError } = await admin
-        .from("device_pairing_sessions")
-        .insert({ owner_id: ownerId, code_hash: bytea(digest), expires_at: expiresAt });
-      if (insertError) return json(500, { error: "pairing_creation_failed" }, origin);
+      const { data: sessionRows, error: sessionError } = await admin.rpc(
+        "ia_personal_create_device_pairing_session",
+        { p_owner_id: ownerId, p_code_hash: bytea(digest), p_expires_at: expiresAt }
+      );
+      if (sessionError || !sessionRows?.[0]?.pairing_session_id) {
+        return json(500, { error: "pairing_creation_failed" }, origin);
+      }
 
       return json(201, {
         pairing_code: base64Url(raw),
@@ -92,29 +87,24 @@ Deno.serve(async (req: Request) => {
     }
 
     if (req.method === "GET" && path === "/devices") {
-      const { data, error } = await admin
-        .from("paired_devices")
-        .select("id,device_label,platform,status,created_at,last_seen_at,revoked_at")
-        .eq("owner_id", ownerId)
-        .order("created_at", { ascending: false })
-        .limit(50);
+      const { data, error } = await admin.rpc(
+        "ia_personal_list_paired_devices",
+        { p_owner_id: ownerId }
+      );
       if (error) return json(500, { error: "device_list_failed" }, origin);
       return json(200, { devices: data ?? [] }, origin);
     }
 
     const revoke = path.match(/^\/devices\/([0-9a-f-]{36})\/revoke$/i);
     if (req.method === "POST" && revoke) {
-      const { data, error } = await admin
-        .from("paired_devices")
-        .update({ status: "revoked", revoked_at: new Date().toISOString() })
-        .eq("id", revoke[1])
-        .eq("owner_id", ownerId)
-        .eq("status", "active")
-        .select("id,status,revoked_at")
-        .maybeSingle();
+      const { data, error } = await admin.rpc(
+        "ia_personal_revoke_paired_device",
+        { p_owner_id: ownerId, p_device_id: revoke[1] }
+      );
       if (error) return json(500, { error: "device_revocation_failed" }, origin);
-      if (!data) return json(404, { error: "device_not_found_or_already_revoked" }, origin);
-      return json(200, { device: data }, origin);
+      const device = Array.isArray(data) ? data[0] : null;
+      if (!device) return json(404, { error: "device_not_found_or_already_revoked" }, origin);
+      return json(200, { device }, origin);
     }
 
     return json(404, { error: "not_found" }, origin);
