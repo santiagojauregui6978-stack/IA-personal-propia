@@ -118,3 +118,12 @@ Las tres tablas tienen RLS habilitado, políticas de aislamiento por propietario
 - El service worker pasó a caché de shell v8 para actualizar la interfaz instalada.
 
 **Verificación pendiente antes de considerar esta integración terminada:** la base de datos y la función Edge están activas, pero todavía falta una prueba de extremo a extremo desde una sesión autenticada en el teléfono: crear/listar proyectos, abrir uno, iniciar una conversación vinculada y confirmar que el chat recibe el contexto correcto. No se dispone de una sesión autenticada de prueba desde las herramientas; no se solicitaron credenciales al propietario.
+
+### Captura automática de recuerdos por proyecto
+
+- Se añadió la RPC autenticada `ia_personal_create_project_memory_proposals`: solo acepta conversaciones vinculadas a un proyecto del mismo propietario, guarda propuestas con evidencia literal y estado `unverified`, evita duplicados y registra el evento en la bitácora.
+- La extracción automática existente ahora también clasifica recuerdos de proyecto (hechos, decisiones, requisitos, avances, bloqueos, próximos pasos, correcciones y referencias) y llama a la RPC global y a la RPC del proyecto. Los fallos de extracción siguen siendo no bloqueantes para el chat.
+- Se añadió la RPC `ia_personal_set_project_memory_verification` y el botón **Confirmar recuerdo** en la pantalla del proyecto. La IA puede proponer, pero no elevar silenciosamente una inferencia a recuerdo confirmado.
+- La Edge Function `ia-personal-api` quedó activa en versión 16 con la ruta de confirmación de recuerdos. El frontend incluye el control de confirmación y el service worker pasó a caché v9.
+
+**Pendiente:** probar con una conversación real vinculada a un proyecto que una decisión explícita genere una propuesta no confirmada, que aparezca en la memoria del proyecto y que solo pase a confirmada al tocar el botón. La prueba requiere iniciar sesión en la app; no se pidieron ni manipularon contraseñas.
