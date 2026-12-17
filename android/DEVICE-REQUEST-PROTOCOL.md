@@ -1,6 +1,6 @@
 # Protocolo de solicitudes firmadas del teléfono
 
-Estado: implementación inicial del protocolo; todavía no habilita control remoto.
+Estado: protocolo implementado en backend y cliente Android; pendiente de prueba funcional de extremo a extremo en un teléfono real.
 Fecha: 2026-12-17.
 
 ## Objetivo
@@ -73,16 +73,17 @@ La verificación criptográfica se realiza en la Edge Function; `ia_personal_reg
 ## Implementación disponible en backend y cliente
 
 - Helper Android de firma ECDSA implementado en `DeviceRequestSigner.kt`.
-- Edge Function `ia-device-auth` v4: `/verify`, `/commands/next` y `/commands/{id}/state` verifican firma, vigencia, dispositivo activo y nonce único. Los cuerpos de cambio de estado también se firman.
+- Edge Function `ia-device-auth` v5: `/verify`, `/commands/next` y `/commands/{id}/state` verifican firma, vigencia, dispositivo activo y nonce único. Los cuerpos de cambio de estado también se firman.
 - RPC de consulta de clave pública, registro atómico de nonce y cola privada aplicadas, restringidas a `service_role`.
-- La cola permite solo acciones enumeradas, caducidad breve, lease temporal y transiciones que exigen confirmación local.
-- `ia-device-command-admin` v1 exige JWT válido del propietario para crear órdenes; no confía en `owner_id` recibido del cliente.
-- La app incluye consulta manual y un diálogo «Autorizar/Rechazar»; valida otra vez el tipo de orden antes de ejecutar una actividad permitida. La compilación de esta versión terminó correctamente (run `50026852169`).
+- La cola permite solo acciones enumeradas, caducidad breve, lease temporal y transiciones que exigen confirmación local. Al revocar un dispositivo se cancelan las órdenes pendientes; una orden que ya está en `executing` no puede detenerse retroactivamente.
+- `ia-device-command-admin` v2 exige JWT válido del propietario para crear órdenes; no confía en `owner_id` recibido del cliente.
+- La app incluye consulta manual y un diálogo «Autorizar/Rechazar»; valida otra vez el tipo de orden antes de ejecutar una actividad permitida. La compilación más reciente registrada terminó correctamente (run `50028007798`, commit `5dfd8f7`).
 - Tanto inscripción como solicitudes firmadas envían la clave publicable `apikey` del proyecto Supabase; no es una clave secreta.
 
 ## Pendiente de validar
 
 - Prueba real con un teléfono emparejado y sesión autenticada.
 - Pruebas de firma real, repetición de nonce, vencimiento, revocación, autorización/rechazo y registro de resultado.
+- Revisión operativa de límites de frecuencia del endpoint público de inscripción. El código de vínculo tiene 256 bits de entropía, un solo uso y vencimiento breve; aun así, no se debe describir el endpoint como limitado por tasa hasta implementar y verificar ese control.
 
 Este documento define el contrato antes de programar ambas puntas. No es prueba de que el control remoto esté disponible.
