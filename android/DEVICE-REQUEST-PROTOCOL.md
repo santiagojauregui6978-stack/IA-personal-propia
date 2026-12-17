@@ -87,3 +87,8 @@ La verificación criptográfica se realiza en la Edge Function; `ia_personal_reg
 - Revisión operativa de límites de frecuencia del endpoint público de inscripción. El código de vínculo tiene 256 bits de entropía, un solo uso y vencimiento breve; aun así, no se debe describir el endpoint como limitado por tasa hasta implementar y verificar ese control.
 
 Este documento define el contrato antes de programar ambas puntas. No es prueba de que el control remoto esté disponible.
+
+
+### Protección de inscripción — actualización 2026-12-17
+
+El endpoint público `ia-device-enroll` v3 exige `cf-connecting-ip` del ingreso alojado y falla cerrado si falta. No usa `X-Forwarded-For` para decisiones de seguridad. Calcula HMAC-SHA-256 del origen con la clave secreta del backend y almacena solo ese identificador derivado. La RPC privada aplica un máximo de 10 solicitudes por IP en 10 minutos, con respuesta HTTP 429 y `Retry-After`. La tabla tiene RLS y la RPC solo puede ejecutarse con `service_role`. Esto reduce abuso desde una sola IP, pero no constituye una defensa completa contra ataques distribuidos.
