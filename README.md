@@ -12,21 +12,32 @@ La versión de GitHub Pages es el primer prototipo estático y no es la aplicaci
 - Inicio de sesión con Supabase Auth.
 - Conversaciones guardadas en Supabase.
 - Motor de lenguaje conectado a Groq mediante una función segura de servidor.
-- Modelo inicial gratuito: `openai/gpt-oss-20b`.
+- Modelo inicial: `openai/gpt-oss-20b`.
 - Dictado por micrófono mediante Web Speech API, cuando Chrome/Android lo permita.
 - Lectura de respuestas en voz alta mediante las voces disponibles en Android.
+- Selector de voz y botón para escuchar una prueba antes de elegir.
 - Instalación como PWA en la pantalla de inicio.
+- Límite de consumo del chat: 20 solicitudes por propietario por ventana fija de 60 segundos; ante fallo del control de límite, el backend bloquea la solicitud.
 
-## Estado de activación
-La aplicación, las funciones de backend y el almacenamiento de mensajes están preparados. Falta crear la cuenta gratuita de Groq y agregar su clave como secreto privado `GROQ_API_KEY` en Supabase. Hasta ese momento no habrá respuestas reales del modelo.
+## Estado técnico
+- PWA privada: función `ia-personal-web` versión 14 activa.
+- API privada: función `ia-personal-api` versión 25 activa y con JWT obligatorio.
+- La clave de Groq se mantiene como secreto de servidor `GROQ_API_KEY`; no se incluye en el navegador ni en el repositorio.
+- No se configuró una tarjeta ni facturación de pago para este proyecto.
+- El trabajador autónomo en segundo plano todavía no está activado. El cron permanece pausado hasta completar las pruebas y autorizar expresamente su activación.
 
-No se configuró una tarjeta, facturación ni plan pago. El plan gratuito de Groq tiene límites de uso que pueden cambiar; consultar https://console.groq.com/docs/rate-limits.
+## Registro y aislamiento de cuentas
+- La interfaz web todavía muestra el botón «Crear mi cuenta» y llama a Supabase Auth `signUp`.
+- En la última revisión del 17-12-2026, la base de datos tenía una sola cuenta registrada. Este recuento no demuestra que el registro público esté desactivado.
+- La configuración global de altas de Supabase Auth no se pudo verificar desde las herramientas disponibles; no se modificó para evitar bloquear el acceso del propietario.
+- Las tablas de datos personales revisadas usan RLS y políticas de propiedad por `auth.uid()`. Las tablas internas de emparejamiento y límites permanecen cerradas al acceso directo de usuarios.
+- Pendiente: comprobar en el panel de Supabase si se permiten nuevas altas y decidir una política de acceso (registro cerrado o altas controladas) después de validar el inicio de sesión del propietario.
 
 ## Instalación en Android
-Abrir la URL de la aplicación en Chrome y elegir **Instalar** o **Agregar a pantalla principal**. La guía técnica completa está en [docs/IA-ENGINE-SETUP.md](docs/IA-ENGINE-SETUP.md).
+Abrir la URL de la aplicación en Chrome y elegir **Instalar** o **Agregar a pantalla principal**. No instalar APK ni cambiar permisos especiales del teléfono hasta terminar las pruebas guiadas.
 
 ## Seguridad
-Las claves privadas permanecen en el servidor. Nunca incluir claves de proveedores en archivos públicos, JavaScript del navegador o capturas. Las conversaciones requieren autenticación y se guardan en el proyecto privado de Supabase.
+Las claves privadas permanecen en el servidor. Nunca incluir claves de proveedores en archivos públicos, JavaScript del navegador o capturas. Las conversaciones requieren autenticación y se guardan en el proyecto privado de Supabase. Las acciones del teléfono requieren autorización y la autenticación del sistema, cuando corresponda, la completa el usuario.
 
 ## Autonomía y trabajo continuo
-La arquitectura y el estado real del trabajador autónomo están documentados en [docs/AUTONOMIA-Y-TRABAJO-CONTINUO.md](docs/AUTONOMIA-Y-TRABAJO-CONTINUO.md). El trabajo programado en la nube todavía no está activado; se habilitará después de probar el motor y configurar la autorización segura.
+La arquitectura y el estado real del trabajador autónomo están documentados en [docs/AUTONOMIA-Y-TRABAJO-CONTINUO.md](docs/AUTONOMIA-Y-TRABAJO-CONTINUO.md). La ejecución programada en la nube todavía no está activada; se habilitará después de probar el motor y configurar la autorización segura.
