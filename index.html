@@ -17,7 +17,7 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 .composer{display:flex;gap:8px;align-items:flex-end}.composer textarea{min-height:50px;max-height:120px;resize:vertical}.composer button{min-width:52px;padding:14px}.status{font-size:12px;color:var(--muted);text-align:center;padding:12px 0 18px}
 @media(min-width:600px){.wrap{padding-left:24px;padding-right:24px}.panel{padding:24px}}
 
-.mainnav{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;background:#101d2d;border:1px solid var(--line);padding:6px;border-radius:16px;margin:0 0 14px;position:sticky;top:0;z-index:5}
+.mainnav{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;background:#101d2d;border:1px solid var(--line);padding:6px;border-radius:16px;margin:0 0 14px;position:sticky;top:0;z-index:5}
 .navbtn{background:transparent;color:var(--muted);padding:11px 5px;border-radius:11px;font-size:13px}
 .navbtn.active{background:#28483f;color:#d8fff0}
 .screen{animation:appear .18s ease}
@@ -34,7 +34,7 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 .welcome h1{font-size:25px}
 .welcome p{margin:0 auto 20px}
 .task-list>.chatitem{width:100%}
-@media(max-width:420px){.mainnav{grid-template-columns:repeat(3,1fr)}}\n@media(max-width:380px){.navbtn{font-size:12px;padding:10px 2px}.mainnav{gap:3px}}
+@media(max-width:420px){.mainnav{grid-template-columns:repeat(4,1fr)}}\n@media(max-width:380px){.navbtn{font-size:12px;padding:10px 2px}.mainnav{gap:3px}}
 
 </style>
 </head>
@@ -54,6 +54,7 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 <button class="navbtn" data-screen="tasks">Tareas</button>
 <button class="navbtn" data-screen="memories">Memorias</button>
 <button class="navbtn" data-screen="files">Archivos</button>
+<button class="navbtn" data-screen="phone">Teléfono</button>
 </nav>
 <section id="screen-chat" class="screen">
 <div class="panel chatpanel"><div class="chathead"><div><strong id="chatTitle">Tu asistente</strong><p id="chatSubtitle">Tu espacio privado, siempre a mano.</p></div><button id="newChat">＋ Nuevo</button></div>
@@ -92,9 +93,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const SUPABASE_URL='https://nyoaaaapshdptqiwjtpv.supabase.co';
 const SUPABASE_KEY='sb_publishable_ZjXRaBQQ-jRr8rZwYF-R1A_4e0-KsXL';
 const API=SUPABASE_URL+'/functions/v1/ia-personal-api';
+const DEVICE_ADMIN=SUPABASE_URL+'/functions/v1/ia-device-pairing-admin';
 const sb=createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
-let current=null, conversations=[], projects=[], activeProject=null;
+let current=null, conversations=[], projects=[], activeProject=null, latestPairingCode='';
 function err(id,msg){$(id).textContent=msg||''}
 function showApp(on){$('login').classList.toggle('hidden',on);$('app').classList.toggle('hidden',!on);$('logout').classList.toggle('hidden',!on)}
 async function api(path,method='GET',body){
@@ -102,6 +104,15 @@ async function api(path,method='GET',body){
  const res=await fetch(API+path,{method,headers:{'Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  const data=await res.json().catch(()=>({})); if(!res.ok) throw new Error(data.message||data.detail||data.error||'No se pudo completar la operación.'); return data;
 }
+async function deviceApi(path,method='GET',body){
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session) throw new Error('La sesión venció. Volvé a iniciar sesión.');
+ const res=await fetch(DEVICE_ADMIN+path,{method,headers:{'Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY,'Content-Type':'application/json'},body:body!==undefined?JSON.stringify(body):undefined});
+ const data=await res.json().catch(()=>({}));
+ if(!res.ok) throw new Error(data.message||data.error||'No se pudo completar la operación.');
+ return data;
+}
+
 function renderConversations(){
  $('chatlist').replaceChildren();
  conversations.forEach(c=>{const b=document.createElement('button');b.className='chatitem'+(current===c.id?' active':'');b.textContent=(c.title||'Nueva conversación')+'  ›';b.onclick=()=>{openConversation(c.id);showScreen('chat')};$('chatlist').append(b)});
