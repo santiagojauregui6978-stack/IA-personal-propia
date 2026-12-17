@@ -149,7 +149,13 @@ async function openProject(id){
    const h=document.createElement('strong');h.textContent=m.title+' · '+m.type;
    const body=document.createElement('p');body.textContent=m.content;
    const meta=document.createElement('p');meta.style.fontSize='11px';meta.textContent=(m.verification_status==='confirmed'?'Confirmado':m.verification_status==='externally_verified'?'Verificado externamente':'Pendiente de confirmar')+' · Confianza '+m.confidence+'/5';
-   row.append(h,body,meta);$('projectMemoryList').append(row)});
+   row.append(h,body,meta);
+   if(m.verification_status==='unverified'){
+    const confirm=document.createElement('button');confirm.className='secondary';confirm.textContent='Confirmar recuerdo';
+    confirm.onclick=async()=>{confirm.disabled=true;try{await api('/projects/'+id+'/memory/'+m.id+'/verify','POST',{verification_status:'confirmed'});await openProject(id)}catch(e){err('projectError',e.message)}finally{confirm.disabled=false}};
+    const actions=document.createElement('div');actions.className='actions';actions.append(confirm);row.append(actions);
+   }
+   $('projectMemoryList').append(row)});
   if(!(ctx.memory||[]).length){const p0=document.createElement('p');p0.textContent='Todavía no hay recuerdos guardados en este proyecto.';$('projectMemoryList').append(p0)}
   (ctx.recent_events||[]).forEach(ev=>{const row=document.createElement('div');row.className='chatitem';row.style.whiteSpace='normal';row.style.marginTop='6px';const h=document.createElement('strong');h.textContent=ev.title;const d0=document.createElement('p');d0.textContent=ev.details||ev.type;row.append(h,d0);$('projectEventList').append(row)});
   if(!(ctx.recent_events||[]).length){const p0=document.createElement('p');p0.textContent='Todavía no hay movimientos registrados.';$('projectEventList').append(p0)}
