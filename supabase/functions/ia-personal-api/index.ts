@@ -336,6 +336,28 @@ Deno.serve(async (req: Request) => {
         error: "ai_provider_not_configured",
         message: "La conexión está preparada. Falta agregar la clave gratuita de Groq en forma privada para activar las respuestas."
       });
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (!serviceKey) return reply(503, {
+        error: "chat_rate_limit_unavailable",
+        message: "La protección de uso no está disponible. Probá nuevamente más tarde."
+      });
+      const admin = createClient(url, serviceKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data: rateRows, error: rateError } = await admin.rpc(
+        "ia_personal_check_chat_rate_limit",
+        { p_owner_id: userResult.user.id },
+      );
+      if (rateError || !Array.isArray(rateRows) || !rateRows[0]) return reply(503, {
+        error: "chat_rate_limit_unavailable",
+        message: "No pude verificar el límite de uso. Por seguridad, no envié la consulta al modelo."
+      });
+      const rate = rateRows[0];
+      if (rate.allowed !== true) return reply(429, {
+        error: "chat_rate_limit_exceeded",
+        retry_after_seconds: Number(rate.retry_after_seconds ?? 60),
+        message: "Alcanzaste el límite de 20 respuestas por minuto. Esperá un momento y volvé a intentar."
+      });
       const { data: history, error: historyError } = await supabase.rpc("ia_personal_list_messages", { p_conversation_id: parts[1] });
       if (historyError) return reply(400, { error: "history_load_failed" });
       const { data: persistentContext, error: contextError } = await supabase.rpc("ia_personal_get_chat_context", { p_conversation_id: parts[1] });
