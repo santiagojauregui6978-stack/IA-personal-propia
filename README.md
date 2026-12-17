@@ -156,3 +156,5 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Los errores HTTP conservan ahora su código y estado en el cliente para tomar esa decisión. Si el guardado falla con un error HTTP de cliente, se conserva el texto en el cuadro para corregirlo o volver a intentar.
 - SHA-256 de fuente activa: `a436ae7a471f523599f0343f286caf8fe7d4eeba57464079cef3bc5b2b46ba80`. Commit GitHub: `78e232c361f70b71c5e4b8c4a04ef412ad1276ff`.
 - Verificación estática de fuente activa y sincronización GitHub. No se enviaron mensajes reales ni se consumió cuota del modelo; falta probar fallos controlados desde navegador/Android.
+
+- Ajuste de robustez en PWA v20: si un reintento seguro vuelve a fallar por una condición que sigue clasificada como segura, el botón «Reintentar respuesta» permanece disponible. Se verificó que el botón se vuelve a insertar en la interfaz después de actualizar el mensaje de error. SHA-256 activo v20: `82c4f7536113d92479a8d46d93eed7de21d759cb5c8ac00f5530559169fe2355`. Commit de fuente GitHub: `e6b6876ad0012e0f77a868f86dd01d1e726ff1d1`.
