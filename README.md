@@ -146,3 +146,13 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - No se reintentan automáticamente errores de red, HTTP 403 ni otras respuestas. Así se evita repetir operaciones cuando no hay evidencia de que la autenticación haya fallado.
 - SHA-256 de la fuente activa: `9a9c9433d742215491de79d12f2beaee6562269aecb5d073945deb84eea8eba2`. Commit GitHub de sincronización: `110fddc129e4e95859f445d4b77ba69c6995eee1`.
 - Verificación: versión activa 18 y fuente GitHub sincronizada. No se provocó expiración real, no se generaron órdenes ni se ejecutaron pruebas en el Motorola; las pruebas de navegador siguen pendientes.
+
+
+## PWA v19 — protección ante fallos al enviar mensajes — 17-12-2026
+- Se separó el guardado del mensaje del pedido de respuesta a la IA para distinguir cuándo el texto ya quedó persistido.
+- Si falla la generación después de guardar el mensaje, la interfaz informa que el mensaje ya está guardado y evita pedir que se lo vuelva a enviar como si no existiera.
+- Se agregó «Reintentar respuesta» únicamente ante fallos clasificados como seguros para reintentar: límite de uso antes de procesar, fallo del proveedor, timeout del proveedor o falta de contexto previo a la generación. El botón vuelve a llamar solo al endpoint de respuesta; no inserta otro mensaje de usuario.
+- Ante fallos ambiguos o cuando una herramienta pudo haber ejecutado una acción, no se ofrece reintento automático. Se informa que el mensaje original permanece guardado y que no debe reenviarse a ciegas.
+- Los errores HTTP conservan ahora su código y estado en el cliente para tomar esa decisión. Si el guardado falla con un error HTTP de cliente, se conserva el texto en el cuadro para corregirlo o volver a intentar.
+- SHA-256 de fuente activa: `a436ae7a471f523599f0343f286caf8fe7d4eeba57464079cef3bc5b2b46ba80`. Commit GitHub: `78e232c361f70b71c5e4b8c4a04ef412ad1276ff`.
+- Verificación estática de fuente activa y sincronización GitHub. No se enviaron mensajes reales ni se consumió cuota del modelo; falta probar fallos controlados desde navegador/Android.
