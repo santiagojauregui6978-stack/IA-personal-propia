@@ -156,3 +156,14 @@ El contexto de proyecto entregado al modelo ahora incluye sus tareas y estados. 
 Se corrigió además la inicialización de la pantalla de proyecto para que use los nuevos campos editables del plan, sin referencias a los rótulos anteriores.
 
 - El SQL de esta etapa quedó versionado en `supabase/migrations/20261217000000_project_planning.sql` para conservar una referencia reproducible de los cambios aplicados al esquema.
+
+## Acciones del chat sobre el proyecto activo — 2026-12-17
+
+- Edge Function `ia-personal-api` desplegada en versión 20, con autenticación JWT obligatoria.
+- En conversaciones creadas desde **Trabajar en este proyecto**, el chat recibe el contexto del proyecto activo y puede usar llamadas de función de Groq para crear una tarea, actualizar situación/próximo paso o cambiar el estado de una tarea existente.
+- Las operaciones usan RPCs autenticadas con el token del propietario. La creación y actualización de tareas/plan queda limitada al ID del proyecto asociado a esa conversación. Para cambiar el estado, la tarea también debe estar presente en la lista del proyecto activo.
+- La IA solo recibe herramientas cuando el último mensaje contiene una orden explícita de acción sobre tarea o plan. Un mensaje genérico como «continuá» no autoriza cambios en la base.
+- Se valida nombre, prioridad y estado permitido; las acciones no se extienden a mensajes a clientes, pagos, compras ni servicios externos.
+- El flujo ejecuta una acción por respuesta del modelo y luego solicita una explicación final basada en el resultado real de la operación.
+
+**Pendiente de prueba integral:** falta validar con una sesión autenticada real que el modelo solicite la herramienta correcta, que la RPC guarde el cambio y que el chat comunique el resultado. El despliegue activo confirma que la versión está publicada, pero no reemplaza esa prueba funcional.
