@@ -74,6 +74,40 @@ La versión base no necesita permisos de contactos, SMS, micrófono, archivos ge
 7. Probar con un dispositivo real y una sesión autenticada, sin compartir credenciales.
 8. Recién después habilitar órdenes remotas de bajo riesgo; mantener confirmación para acciones externas o sensibles.
 
+
+## Implementación de base de datos — 2026-12-17
+
+Estado: estructura aplicada y verificada en Supabase; todavía no hay endpoints ni emparejamiento funcional.
+
+Migraciones aplicadas y guardadas en `supabase/migrations/` de la rama `main`:
+- `20261217093829_add_secure_device_pairing_tables.sql`
+- `20261217093912_support_android_spki_and_atomic_pairing.sql`
+
+Tablas privadas:
+- `private.device_pairing_sessions`: guarda el hash SHA-256 del código, propietario, vencimiento y consumo; nunca el código en claro.
+- `private.paired_devices`: guarda la clave pública ECDSA P-256 en formato DER SubjectPublicKeyInfo (SPKI), su huella SHA-256, etiqueta y estado.
+- `private.device_request_nonces`: guarda hashes de nonces únicos por dispositivo.
+
+Las tres tablas tienen RLS habilitado. `anon` y `authenticated` no tienen permisos directos; `service_role` es el único rol con acceso de backend. La función `public.ia_personal_consume_device_pairing` es `SECURITY INVOKER`, tiene `search_path = ''`, y su ejecución está revocada a `PUBLIC`, `anon` y `authenticated`; solo `service_role` puede ejecutarla. En una transacción consume un desafío vigente y no usado y crea el dispositivo, evitando que dos solicitudes utilicen el mismo código.
+
+La clave pública se almacena como SPKI porque Android `PublicKey.encoded` produce esa representación DER; la restricción de base acepta 80–200 bytes y la huella se calcula sobre esos mismos bytes. La clave privada sigue en Android Keystore.
+
+Verificación de base de datos:
+- Las tres tablas muestran RLS activado.
+- SELECT directo está denegado a `anon` y `authenticated`; permitido a `service_role`.
+- La función de consumo no es SECURITY DEFINER; ejecución denegada a `anon` y `authenticated`, permitida a `service_role`.
+- El proyecto sigue mostrando dos avisos de seguridad preexistentes no causados por esta etapa: protección de contraseñas filtradas desactivada y extensión `pg_net` en `public`.
+
+## Contrato de endpoints propuesto — aún no implementado
+
+Mantener separadas las rutas administrativas autenticadas y el intercambio inicial del teléfono:
+
+1. `ia-device-pairing-admin` (`verify_jwt=true`): verifica sesión Supabase del propietario; emite código aleatorio de 32 bytes con vencimiento de 5 minutos, almacena solo SHA-256, lista dispositivos y revoca por `device_id + owner_id`. Devuelve el código en claro una sola vez al navegador autorizado.
+2. `ia-device-enroll` (`verify_jwt=false`): endpoint público mínimo para el primer vínculo. Acepta solo código, clave pública SPKI y etiqueta; valida tamaño y formato, calcula hashes y llama a `ia_personal_consume_device_pairing` con cliente de backend. No acepta ni confía en `owner_id`; responde solo con `device_id`, nunca con el identificador del propietario.
+3. Los endpoints de órdenes firmadas se diseñan aparte, después de implementar el vínculo y la revocación. Deben verificar firma, vigencia, dispositivo activo y nonce antes de cualquier acción.
+
+El código de 32 bytes tiene alta entropía y dura solo 5 minutos. El endpoint de inscripción debe limitar el tamaño del cuerpo, responder con errores genéricos, no registrar códigos ni claves, y aplicar controles antiabuso. La ausencia de JWT en ese endpoint se compensa exclusivamente con el desafío de un solo uso y su consumo atómico; no habilita órdenes remotas.
+
 ## Estado verificado al iniciar este diseño
 
 - Rama Android aislada: android-companion-foundation.
