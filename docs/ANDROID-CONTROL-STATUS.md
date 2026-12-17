@@ -42,12 +42,20 @@ Verificación posterior a la migración:
 - SELECT permitido a `service_role`.
 - Supabase Security Advisor no reportó problemas nuevos en estas tablas. Sí mostró dos avisos preexistentes del proyecto: protección contra contraseñas filtradas desactivada y extensión `pg_net` instalada en `public`; quedan fuera de esta migración y no se modificaron.
 
+## Edge Functions de emparejamiento — 2026-12-17
+
+Se desplegaron y versionaron dos funciones independientes:
+- `ia-device-pairing-admin` v1, `verify_jwt=true`: valida la sesión del propietario; permite emitir un código aleatorio de 32 bytes con vencimiento de 5 minutos, listar hasta 50 dispositivos y revocar un dispositivo propio. El código se devuelve una sola vez y en la base solo queda su hash.
+- `ia-device-enroll` v1, `verify_jwt=false`: endpoint público mínimo para el primer vínculo; valida tamaño/formato del código y la clave SPKI P-256, calcula hashes y llama a la operación SQL atómica. No acepta owner_id y devuelve solo el identificador del dispositivo.
+- Los secretos de backend se leen desde variables de entorno de Edge Functions; no están en GitHub, frontend ni APK.
+- No se emitió ningún código, no se registró ningún teléfono y no se activaron órdenes remotas. El flujo aún necesita pruebas funcionales autenticadas y conexión desde Android.
+
 ## Próximos pasos
 
-1. Definir y revisar el contrato de API y el modelo de amenazas.
-2. Implementar la emisión del código temporal desde la web autenticada y el endpoint de intercambio Android que llame a la operación atómica.
-3. Implementar claves Android Keystore y firma de solicitudes.
-4. Implementar revocación y validación de nonces en backend.
+1. Añadir en la web la interfaz autenticada para emitir códigos y administrar/revocar dispositivos.
+2. Probar emisión, vencimiento, consumo único, duplicados y revocación mediante pruebas controladas.
+3. Implementar en Android la generación/almacenamiento de claves ECDSA P-256 en Android Keystore y el intercambio del código.
+4. Implementar autenticación de solicitudes firmadas, validación de nonces y auditoría.
 5. Probar el flujo completo con una sesión real y el Motorola; después, recién diseñar y probar órdenes firmadas de bajo riesgo.
 
 ## Límites operativos
