@@ -122,7 +122,7 @@ Se incorporó a `MainActivity.kt`:
 
 La web tiene una pantalla Teléfono para emitir el código, copiarlo, listar dispositivos y revocar un dispositivo. El código se muestra solo en la sesión actual del navegador.
 
-Estado de validación: el primer build detectó una propiedad Kotlin incorrecta (`singleLine`); se corrigió a `isSingleLine` en el commit `aeaed5981c9e9493e256dc524a03c6425c4e689e`. La compilación corregida del commit `aeaed5981c9e9493e256dc524a03c6425c4e689e` terminó en success (run `50023428887`). Artefacto `ia-personal-android-debug`, ID `17101770462`, SHA-256 `49989cf53d3c475a43605c45cb76bfee512dbe7a973c9403a56e088ec2ab12fb`, con vencimiento 24-12-2026. La pantalla web superó validación JavaScript, build y deploy de Pages (run `50023382530`). Todavía no se instaló ni probó en el Motorola y no se ha realizado un emparejamiento real.
+Estado de validación: el primer build detectó una propiedad Kotlin incorrecta (`singleLine`); se corrigió a `isSingleLine` en el commit `aeaed5981c9e9493e256dc524a03c6425c4e689e`. La compilación del commit `4badf63cdd9555c7b2ff01634736a21df91ecc20` terminó en success (run `50023490729`). Artefacto `ia-personal-android-debug`, ID `17100359976`, SHA-256 `770bf8f158b46d723a586fcacc95f85c5eecc3d656858ce10554e87200352b22`, con vencimiento 24-12-2026. La pantalla web superó validación JavaScript, build y deploy de Pages (run `50023382530`). Todavía no se instaló ni probó en el Motorola y no se ha realizado un emparejamiento real.
 
 ## Estado verificado al iniciar este diseño
 
