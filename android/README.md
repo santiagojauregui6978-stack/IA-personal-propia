@@ -71,7 +71,9 @@ No se implementa servicio de accesibilidad ni control oculto de otras aplicacion
 - Commit de código: `8d9cfb554be742a2dc3c48955986f24437aec4f5`.
 - Si una orden recibida tiene un tipo o payload fuera de la lista permitida, Android la bloquea y ahora también informa el rechazo al servidor usando el ID y lease válidos. Esto libera la concesión y evita que una orden inválida reaparezca repetidamente.
 - Si los identificadores de la orden o del lease no tienen formato válido, la app no intenta enviar una actualización ni ejecutar nada.
-- Esta modificación de Kotlin todavía necesita una compilación nueva de GitHub Actions. La compilación exitosa documentada arriba corresponde al commit anterior y no certifica este ajuste.
+- GitHub Actions run `50089152855` (ejecución 44), sobre el commit `8d9cfb554be742a2dc3c48955986f24437aec4f5`: **success**. La compilación `:app:assembleDebug` y la publicación del APK terminaron correctamente.
+- Artefacto nuevo `ia-personal-android-debug`, ID `17133492496`, tamaño 830725 bytes, digest SHA-256 del ZIP `93a53e911e7949b2977aee0e6aac3c88717249a806eb6412265c5656523d5d8e`, disponible hasta el 24-12-2026.
+- Esta compilación certifica el ajuste de rechazo de órdenes inválidas. No significa que se haya instalado ni probado en el Motorola.
 - No se generó ni instaló ninguna orden real y no se probó en el Motorola.
 
 ## Próximos pasos
