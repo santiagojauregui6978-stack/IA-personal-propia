@@ -77,12 +77,11 @@ La verificación criptográfica se realiza en la Edge Function; `ia_personal_reg
 - RPC de consulta de clave pública, registro atómico de nonce y cola privada aplicadas, restringidas a `service_role`.
 - La cola permite solo acciones enumeradas, caducidad breve, lease temporal y transiciones que exigen confirmación local.
 - `ia-device-command-admin` v1 exige JWT válido del propietario para crear órdenes; no confía en `owner_id` recibido del cliente.
-- La app incluye consulta manual y un diálogo «Autorizar/Rechazar»; valida otra vez el tipo de orden antes de ejecutar una actividad permitida.
+- La app incluye consulta manual y un diálogo «Autorizar/Rechazar»; valida otra vez el tipo de orden antes de ejecutar una actividad permitida. La compilación de esta versión terminó correctamente (run `50026852169`).
 - Tanto inscripción como solicitudes firmadas envían la clave publicable `apikey` del proyecto Supabase; no es una clave secreta.
 
 ## Pendiente de validar
 
-- Compilación final de la versión que incluye cola y diálogo local.
 - Prueba real con un teléfono emparejado y sesión autenticada.
 - Pruebas de firma real, repetición de nonce, vencimiento, revocación, autorización/rechazo y registro de resultado.
 
