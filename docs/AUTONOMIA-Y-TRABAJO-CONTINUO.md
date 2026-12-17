@@ -167,3 +167,35 @@ Se corrigió además la inicialización de la pantalla de proyecto para que use 
 - El flujo ejecuta una acción por respuesta del modelo y luego solicita una explicación final basada en el resultado real de la operación.
 
 **Pendiente de prueba integral:** falta validar con una sesión autenticada real que el modelo solicite la herramienta correcta, que la RPC guarde el cambio y que el chat comunique el resultado. El despliegue activo confirma que la versión está publicada, pero no reemplaza esa prueba funcional.
+
+
+## Control del teléfono Android desde IA Personal Propia — requisito confirmado 2026-12-17
+
+El propietario solicita que IA Personal Propia pueda recibir órdenes por voz o texto y ejecutar acciones en su teléfono Android, abrir aplicaciones y operar funciones disponibles, con una excepción explícita: la IA nunca debe suplantar ni eludir la autenticación biométrica o las credenciales de seguridad del propietario.
+
+### Objetivo funcional
+- Abrir aplicaciones instaladas mediante mecanismos oficiales de Android cuando la aplicación de destino lo permita.
+- Ejecutar acciones del sistema disponibles mediante APIs e intents autorizados: por ejemplo, iniciar una llamada a una pantalla del sistema, abrir ajustes concretos, preparar una alarma o compartir un archivo, según permisos y versión de Android.
+- Automatizar interfaces de otras aplicaciones solo cuando exista un mecanismo permitido y técnicamente viable. La compatibilidad debe comprobarse aplicación por aplicación.
+- Recibir órdenes por voz y texto, mostrar qué acción se va a ejecutar, informar el resultado real y permitir cancelar.
+- Mantener una lista visible de permisos concedidos, actividad realizada y errores.
+
+### Arquitectura necesaria
+La PWA actual no tiene autoridad para controlar libremente Android. Esta capacidad requiere desarrollar un componente Android nativo complementario (o una aplicación Android propia que aloje el asistente), autenticado de forma segura con IA Personal Propia. La comunicación debe usar sesiones y tokens de corta duración, permisos mínimos, validación de órdenes y registro auditable; nunca incluir secretos de servidor en el teléfono.
+
+Prioridad de implementación:
+1. Abrir aplicaciones y pantallas del sistema mediante intents oficiales.
+2. Ejecutar acciones nativas acotadas y reversibles, con permisos explícitos.
+3. Incorporar automatización de interfaz mediante APIs de accesibilidad solo si es necesaria, transparente para el propietario y conforme a las políticas de Android y de distribución. No usarla para capturar credenciales, interceptar autenticaciones ni ocultar actividad.
+4. Añadir un panel de permisos, confirmaciones y registro de acciones.
+5. Probar compatibilidad en el Motorola Edge 60 Fusion y documentar qué acciones funcionan, cuáles requieren que el usuario toque la pantalla y cuáles no son posibles.
+
+### Límite de autenticación y operaciones sensibles
+- La IA no puede leer, copiar, almacenar, pedir ni reproducir huella, rostro, PIN, contraseña, patrón ni códigos de un solo uso.
+- Si Android o una aplicación solicita autenticación biométrica o credenciales, la operación se detiene y el propietario completa personalmente el desafío en la interfaz oficial.
+- Nunca intentar evitar bloqueos, permisos del sistema, protecciones de aplicaciones bancarias ni controles antifraude.
+- Pagos, transferencias, compras, envío de mensajes a terceros, publicaciones, borrados irreversibles y otras acciones con consecuencias externas requieren confirmación clara antes de ejecutarse; la autenticación final, cuando corresponda, la realiza el propietario.
+- El sistema debe distinguir entre abrir una aplicación, preparar una acción y completar realmente la operación. Solo informar éxito cuando exista una señal verificable.
+
+### Estado
+Este requisito queda incorporado a la arquitectura y a la hoja de ruta, pero **todavía no está implementado**. La app web actual no tiene control general del teléfono. El próximo trabajo específico es diseñar y construir el componente Android nativo, empezando por abrir aplicaciones y ejecutar acciones del sistema seguras. No activar automatizaciones amplias ni solicitar permisos de accesibilidad hasta tener una implementación explicada, limitada y probada.
