@@ -103,3 +103,13 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Desplegada versión 4, `verify_jwt=false` porque el enrolamiento público valida código de un solo uso, clave ECDSA P-256 y límite de solicitudes por IP.
 - SHA-256 activo: `6bf3132969cce9e84830d26d25ad5018e58db9a26de6b721b8eb13598a2224d9`. Commit: `f7180d31901794840a596e1f4e50c75a3f96a1d8`.
 - Verificación de la versión activa y coincidencia del código desplegado con GitHub realizada después del despliegue.
+
+## Integración web y administración de dispositivos — 17-12-2026
+- Se revisó estáticamente la PWA privada versión 15: la pantalla de teléfono crea códigos temporales mediante `ia-device-pairing-admin`, lista y revoca dispositivos mediante esa misma función, y envía/consulta órdenes mediante `ia-device-command-admin`.
+- Las llamadas del navegador obtienen la sesión actual de Supabase Auth y envían el token Bearer. La interfaz no utiliza la clave `service_role`; las funciones administrativas validan el token con `auth.getUser` y derivan el propietario del usuario autenticado.
+- La creación de órdenes exige un dispositivo activo del propietario, limita el cuerpo a 2 KiB, valida tipo/payload e idempotencia y fija vencimiento de 2 minutos. El estado se consulta con una RPC que recibe tanto el propietario autenticado como el ID de orden.
+- La vinculación genera un código aleatorio de un solo uso con vencimiento de 5 minutos; la revocación confirma la pertenencia al propietario y cancela las órdenes pendientes según la lógica de base de datos revisada anteriormente.
+- Funciones activas: `ia-device-pairing-admin` versión 2 y `ia-device-command-admin` versión 4. Coincidencia exacta entre fuente activa y GitHub: pairing=sí, command=sí.
+- No se detectó en esta revisión estática una ruta que permita listar, revocar, consultar o crear órdenes para dispositivos de otro propietario, ni una ejecución remota sin autorización local del Motorola.
+- Observación pendiente no bloqueante: la PWA no registra un listener `onAuthStateChange`; si la sesión se invalida mientras la pantalla permanece abierta, la interfaz puede seguir mostrándose hasta la siguiente operación autenticada, que devolverá error. Conviene mejorar la actualización visual del estado de sesión antes de las pruebas finales.
+- Alcance: inspección estática de frontend, funciones desplegadas y RPC previamente auditadas. No se generó código de vínculo, no se creó ni envió ninguna orden, no se revocó ningún dispositivo y no se realizaron pruebas HTTP/navegador.
