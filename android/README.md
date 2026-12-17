@@ -76,6 +76,13 @@ No se implementa servicio de accesibilidad ni control oculto de otras aplicacion
 - Esta compilación certifica el ajuste de rechazo de órdenes inválidas. No significa que se haya instalado ni probado en el Motorola.
 - No se generó ni instaló ninguna orden real y no se probó en el Motorola.
 
+## Verificación de restricciones de órdenes — 2026-12-17
+
+- La tabla privada `device_commands` restringe `command_type` a `open_app`, `open_camera`, `open_settings` y `open_alarms`; el payload debe ser un objeto JSON.
+- `requires_confirmation` es obligatorio y su valor predeterminado es `true`.
+- Los estados están limitados por una restricción de base de datos y los tokens/fechas de lease deben estar ambos presentes o ambos ausentes.
+- Estas restricciones complementan la validación del backend y la lista permitida del cliente. Se verificaron mediante consultas de solo lectura; no se modificó la base de datos.
+
 ## Próximos pasos
 
 1. Realizar pruebas controladas de vínculo y verificación desde el Motorola cuando el usuario esté disponible.
