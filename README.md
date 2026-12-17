@@ -129,3 +129,11 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Se conserva el listener de Auth agregado en v16: la interfaz reacciona a cierre de sesión y a nuevos inicios de sesión.
 - SHA-256 de fuente activa: `d89d0c633f6eefc9af566faa6689a0a2a11b9fff4bce5768b761ada9f18e1908`. Commit de sincronización GitHub: `d9728a28d6a3871328131deb9196898c733c27d7`.
 - Validación estática de fuente desplegada; falta probar cierre de sesión, cambio de cuenta y expiración real en Chrome/Android.
+
+## Revisión de caché y rutas PWA/API — 17-12-2026
+- Se comprobó que el service worker solo intercepta navegaciones GET del mismo origen. Las respuestas API, solicitudes POST y otros recursos no entran en su caché.
+- El shell PWA se sirve con `Cache-Control: no-store`; el service worker conserva una copia local únicamente para abrir la pantalla sin conexión. Las llamadas privadas siguen dependiendo de sesión y red.
+- El borrado de cachés antiguas se limita al prefijo `ia-personal-shell-`; no borra cachés de otras aplicaciones.
+- Se compararon las rutas principales invocadas por la PWA con las rutas declaradas en `ia-personal-api` v27: conversaciones, mensajes, chat, resumen, proyectos, tareas, memorias y propuestas tienen sus controladores correspondientes.
+- Se inspeccionaron los puntos de inserción HTML: los dos usos de `innerHTML` encontrados contienen únicamente plantillas constantes, mientras que mensajes y datos de usuario se insertan mediante `textContent` o nodos de texto.
+- No se hicieron cambios de código en esta revisión. Sigue pendiente validar el comportamiento real sin conexión y con sesión desde Chrome/Motorola.
