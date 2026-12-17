@@ -607,6 +607,7 @@ Deno.serve(async (req: Request) => {
               p_task_id: args.task_id, p_status: args.status,
               p_note: typeof args.note === "string" ? args.note.slice(0,500) : "Actualizada desde el chat del proyecto",
               p_expected_status: targetTask.status,
+              p_request_id: actionRequestId,
             });
             if (error) throw error;
             toolResult = { ok: true, action: "task_status_updated", task: data?.[0] ?? null };
