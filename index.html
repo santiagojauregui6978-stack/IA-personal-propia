@@ -60,7 +60,7 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 </section>
 <section id="screen-history" class="screen hidden"><div class="panel"><div class="section-heading"><div><h1>Tu historial</h1><p>Todas tus conversaciones, guardadas en privado.</p></div><button id="historyNew">＋ Nueva</button></div><div id="chatlist" class="history-list"></div></div></section>
 <section id="screen-tasks" class="screen hidden"><div class="panel"><h1>Mis tareas</h1><p>Objetivos y trabajos que la IA podrá retomar.</p><div class="field"><input id="taskTitle" maxlength="160" placeholder="Nueva tarea u objetivo…"></div><div class="field"><textarea id="taskDescription" maxlength="4000" rows="3" placeholder="Detalle (opcional)"></textarea></div><div class="actions"><button id="addTask" type="button">＋ Agregar tarea</button></div><div id="taskList" class="task-list"></div><div id="taskError" class="error"></div></div></section>
-<section id="screen-memories" class="screen hidden"><div class="panel"><h1>Memorias</h1><p>La IA propondrá recuerdos importantes. Vos decidís cuáles conservar.</p><div id="memoryList"></div><div id="memoryError" class="error"></div></div></section>
+<section id="screen-memories" class="screen hidden"><div class="panel"><h1>Memorias</h1><p>Los recuerdos guardados y las nuevas propuestas quedan bajo tu control.</p><h2 style="font-size:17px;margin:22px 0 8px">Memorias guardadas</h2><div id="approvedMemoryList"></div><h2 style="font-size:17px;margin:22px 0 8px">Propuestas para revisar</h2><div id="memoryList"></div><div id="memoryError" class="error"></div></div></section>
 </section>
 </main><div class="status">IA Personal · Motor Groq gratuito · Conversaciones privadas</div></div>
 <script type="module">
@@ -89,7 +89,7 @@ function addBubble(role,content){
 async function loadConversations(){
  const data=await api('/conversations');conversations=data.conversations||[];
  if(!conversations.length){const made=await api('/conversations','POST',{title:'Primera conversación'});if(made.conversation)conversations=[made.conversation]}
- current=conversations[0]?.id||null;renderConversations();if(current)await openConversation(current);else $('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>¿En qué trabajamos?</h1><p>Iniciá una conversación cuando quieras.</p></div>';showScreen('chat');await loadTasks();await loadMemoryProposals();
+ current=conversations[0]?.id||null;renderConversations();if(current)await openConversation(current);else $('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>¿En qué trabajamos?</h1><p>Iniciá una conversación cuando quieras.</p></div>';showScreen('chat');await loadTasks();await loadApprovedMemories();await loadMemoryProposals();
 }
 async function loadTasks(){
  try{const d=await api('/tasks');const list=$('taskList');list.replaceChildren();
@@ -103,13 +103,21 @@ async function loadTasks(){
  }catch(e){err('taskError',e.message)}
 }
 $('addTask').onclick=async()=>{const title=$('taskTitle').value.trim();if(!title){err('taskError','Escribí el nombre de la tarea.');return}$('addTask').disabled=true;err('taskError','');try{await api('/tasks','POST',{title,description:$('taskDescription').value.trim()});$('taskTitle').value='';$('taskDescription').value='';await loadTasks()}catch(e){err('taskError',e.message)}finally{$('addTask').disabled=false}};
+async function loadApprovedMemories(){
+ try{const d=await api('/memories');const list=$('approvedMemoryList');list.replaceChildren();
+ (d.memories||[]).forEach(m=>{const row=document.createElement('div');row.className='panel';row.style.marginTop='8px';const title=document.createElement('strong');title.textContent=m.title;const content=document.createElement('p');content.textContent=m.content;row.append(title,content);
+ const meta=document.createElement('p');meta.style.fontSize='12px';meta.textContent='Tipo: '+(m.category||'dato')+' · Importancia: '+(m.importance||3)+'/5';row.append(meta);
+ const archive=document.createElement('button');archive.className='secondary';archive.textContent='Archivar';archive.onclick=async()=>{archive.disabled=true;try{await api('/memories/'+m.id+'/archive','POST',{});await loadApprovedMemories()}catch(e){err('memoryError',e.message)}finally{archive.disabled=false}};const actions=document.createElement('div');actions.className='actions';actions.append(archive);row.append(actions);list.append(row)});
+ if(!(d.memories||[]).length){const p=document.createElement('p');p.textContent='Todavía no guardaste memorias aprobadas.';list.append(p)}
+ }catch(e){err('memoryError',e.message)}
+}
 async function loadMemoryProposals(){
  try{const d=await api('/memory-proposals');const list=$('memoryList');list.replaceChildren();
  (d.proposals||[]).forEach(m=>{const row=document.createElement('div');row.className='panel';row.style.marginTop='8px';const title=document.createElement('strong');title.textContent=m.title;const content=document.createElement('p');content.textContent=m.content;row.append(title,content);
  const meta=document.createElement('p');meta.style.fontSize='12px';meta.textContent='Tipo: '+(m.category||'dato')+' · Confianza: '+(m.confidence||3)+'/5';row.append(meta);
  if(m.evidence){const evidence=document.createElement('p');evidence.style.fontSize='12px';evidence.style.borderLeft='2px solid var(--accent)';evidence.style.paddingLeft='10px';evidence.textContent='Evidencia: “'+m.evidence+'”';row.append(evidence)}
  const actions=document.createElement('div');actions.className='actions';
- for(const decision of ['approved','rejected']){const b=document.createElement('button');b.className='secondary';b.textContent=decision==='approved'?'Guardar memoria':'Rechazar';b.onclick=async()=>{b.disabled=true;try{await api('/memory-proposals/'+m.id+'/decision','POST',{decision});await loadMemoryProposals()}catch(e){err('memoryError',e.message)}finally{b.disabled=false}};actions.append(b)}
+ for(const decision of ['approved','rejected']){const b=document.createElement('button');b.className='secondary';b.textContent=decision==='approved'?'Guardar memoria':'Rechazar';b.onclick=async()=>{b.disabled=true;try{await api('/memory-proposals/'+m.id+'/decision','POST',{decision});await loadMemoryProposals();if(decision==='approved')await loadApprovedMemories()}catch(e){err('memoryError',e.message)}finally{b.disabled=false}};actions.append(b)}
  row.append(actions);list.append(row)});
  if(!(d.proposals||[]).length){const p=document.createElement('p');p.textContent='No hay memorias pendientes de revisión.';list.append(p)}
  }catch(e){err('memoryError',e.message)}
