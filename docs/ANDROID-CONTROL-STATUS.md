@@ -364,3 +364,18 @@ Los avisos restantes del asesor de seguridad siguen siendo: pg_net instalado en 
 - Se recuperó la función desplegada y se comparó su fuente byte por byte con el archivo generado: coincidencia exacta.
 - No se hizo inicio de sesión, prueba autenticada, ni prueba física en Motorola. La disponibilidad de los recursos HTTP y el comportamiento del navegador aún deben confirmarse desde una sesión real.
 - No se modificó la app Android, no se habilitó el worker cron ni se activó ejecución en segundo plano.
+
+### Compatibilidad estática de la interfaz unificada — revisión posterior al despliegue
+
+- Se volvió a recuperar la versión 12 desplegada y se comprobó:
+  - registro del service worker mediante `?sw=1`, con alcance autorizado para la ruta privada;
+  - manifest e icono servidos mediante `?manifest=1` y `?icon=1`;
+  - caché `ia-personal-shell-v2`; sin referencias relativas antiguas a archivos de GitHub Pages;
+  - ausencia de la clave `service_role` en el HTML.
+- Se cotejaron las llamadas de la interfaz con las rutas de backend:
+  - API v25: conversaciones, mensajes, chat, resumen, proyectos, contexto y memoria de proyecto, tareas y estados, memorias y propuestas.
+  - Pairing admin v2: creación de sesiones de vínculo, listado y revocación de dispositivos.
+  - Command admin v4: envío de órdenes.
+- Los nombres de rutas dinámicas se validaron contra las expresiones de enrutamiento del servidor, no solo por coincidencia literal.
+- Límite de esta revisión: no se pudo ejecutar una navegación HTTP verificable contra la URL pública desde las herramientas disponibles en esta sesión. Los logs consultados muestran accesos anteriores a la versión 11, no una prueba de navegador de la versión 12. Por eso no se declara comprobado el renderizado, la carga de módulos externos, el manifest ni el service worker en un navegador real.
+- Próxima prueba: abrir la PWA con la sesión del propietario, verificar inicio, conversaciones, proyectos, tareas, memorias y voz; después prueba física controlada en Motorola. No pedir contraseñas ni códigos al asistente.
