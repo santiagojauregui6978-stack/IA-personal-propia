@@ -185,3 +185,15 @@ Verificación posterior:
 - Run de GitHub Actions: `50028007798`, commit `5dfd8f7df6ca050f9aad7d7d73db20c3593fa61f`, resultado **success**.
 - Artefacto: `ia-personal-android-debug`, ID `17103381305`, SHA-256 `c5a674a5c5152bf762eec9dca2a93ec4e347eb20bd542ad1ca6075b3768cc215`, vence el 24-12-2026.
 - Incluye la app Android con consulta manual y confirmación local. Aún no se instaló ni probó en el Motorola; no instalar hasta terminar la revisión y generar la compilación final.
+
+
+## Emisión de códigos de vínculo simultáneos — 2026-12-17
+
+Se detectó y corrigió una condición de carrera: dos solicitudes simultáneas para generar códigos de vínculo de la misma cuenta podían insertar dos sesiones pendientes. La migración `20261217113000_serialize_device_pairing_sessions_per_owner.sql` incorpora un bloqueo transaccional por propietario antes de eliminar la sesión anterior e insertar la nueva.
+
+Verificación en Supabase:
+- La función quedó actualizada con `SECURITY INVOKER` y `search_path = ''`.
+- Ejecución: `anon=false`, `authenticated=false`, `service_role=true`.
+- Se mantiene la validación de hash de 32 bytes y vencimiento máximo de seis minutos (la interfaz emite códigos de cinco minutos).
+- La migración también quedó guardada en GitHub `main`.
+- No se emitieron códigos reales ni se crearon dispositivos de prueba.
