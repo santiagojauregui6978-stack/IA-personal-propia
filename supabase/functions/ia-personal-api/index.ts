@@ -357,7 +357,7 @@ Deno.serve(async (req: Request) => {
         && /\b(tarea|pendiente|plan|pr[oó]ximo paso|situaci[oó]n actual)\b/i.test(latestUserText);
       const explicitPhoneAction = /\b(abr[ií]|abr[eé]|abrime|mostr[aá]|mostrame)\b/i.test(latestUserText)
         && /\b(whatsapp|chrome|c[aá]mara|bluetooth|ajustes|alarmas)\b/i.test(latestUserText);
-      const explicitPhoneStatus = /\b(consult[aá]|revis[aá]|mostr[aá]|decime|dec[ií]me|cu[aá]l es|c[oó]mo va|como va|estado|situaci[oó]n)\b/i.test(latestUserText)
+      const explicitPhoneStatus = /\b(consult[aá]|revis[aá]|decime|dec[ií]me|cu[aá]l es|c[oó]mo va|como va|estado|situaci[oó]n)\b/i.test(latestUserText)
         && /\b(orden|tel[eé]fono|motorola|whatsapp|chrome|c[aá]mara|bluetooth|ajustes|alarma|acci[oó]n)\b/i.test(latestUserText);
       const projectTools = [
         { type: "function", function: { name: "create_project_task", description: "Crear una tarea dentro del proyecto activo. Usar solo cuando el usuario lo pidió explícitamente.", parameters: { type: "object", additionalProperties: false, properties: { title: { type: "string", description: "Título claro y concreto, máximo 160 caracteres." }, description: { type: "string", description: "Detalle opcional de la tarea." }, priority: { type: "integer", minimum: 1, maximum: 5, description: "Prioridad de 1 a 5; 3 si no se indicó." } }, required: ["title"] } } },
