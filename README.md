@@ -137,3 +137,12 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Se compararon las rutas principales invocadas por la PWA con las rutas declaradas en `ia-personal-api` v27: conversaciones, mensajes, chat, resumen, proyectos, tareas, memorias y propuestas tienen sus controladores correspondientes.
 - Se inspeccionaron los puntos de inserción HTML: los dos usos de `innerHTML` encontrados contienen únicamente plantillas constantes, mientras que mensajes y datos de usuario se insertan mediante `textContent` o nodos de texto.
 - No se hicieron cambios de código en esta revisión. Sigue pendiente validar el comportamiento real sin conexión y con sesión desde Chrome/Motorola.
+
+
+## PWA v18 — recuperación ante expiración de sesión — 17-12-2026
+- Desplegada `ia-personal-web` versión 18, `verify_jwt=false` (continúa sirviendo únicamente el shell; los datos y acciones privadas requieren sesión autenticada).
+- Se centralizaron las solicitudes autenticadas de API, administración de dispositivos y órdenes del teléfono.
+- Ante HTTP 401, la PWA intenta renovar la sesión una sola vez y reintenta la solicitud una sola vez con el token renovado. Si la renovación falla o el servidor vuelve a responder 401, cierra la sesión local; el listener de Auth limpia las vistas y muestra el acceso.
+- No se reintentan automáticamente errores de red, HTTP 403 ni otras respuestas. Así se evita repetir operaciones cuando no hay evidencia de que la autenticación haya fallado.
+- SHA-256 de la fuente activa: `9a9c9433d742215491de79d12f2beaee6562269aecb5d073945deb84eea8eba2`. Commit GitHub de sincronización: `110fddc129e4e95859f445d4b77ba69c6995eee1`.
+- Verificación: versión activa 18 y fuente GitHub sincronizada. No se provocó expiración real, no se generaron órdenes ni se ejecutaron pruebas en el Motorola; las pruebas de navegador siguen pendientes.
