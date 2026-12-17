@@ -406,3 +406,13 @@ Los avisos restantes del asesor de seguridad siguen siendo: pg_net instalado en 
 - Edge Function `ia-personal-web` está en versión 13 ACTIVE. Se recuperó el código desplegado, se decodificó el HTML servido por la función y se confirmó que contiene la corrección. La fuente desplegada coincide byte por byte con el archivo de GitHub.
 - Pruebas de transformación: «Hola. Punto punto punto. Seguimos.» → «Hola, Seguimos.»; «Primer paso... segundo paso.» → «Primer paso, segundo paso.»; «Texto . . . y sigue.» → «Texto, y sigue.»; una pregunta normal conserva sus signos.
 - Estas son pruebas del procesamiento de texto, no una prueba auditiva en el Motorola. La voz elegida y su calidad siguen pendientes de probar con el usuario en navegador real.
+
+## Prueba previa para elegir la voz — 2026-12-17
+
+- Se agregó junto al selector de voces un botón «Escuchar prueba de voz».
+- La prueba utiliza la voz española actualmente seleccionada, el idioma es-AR y la misma velocidad/tono base de las respuestas.
+- Durante la reproducción, el botón cambia a «Detener prueba»; al finalizar o fallar, vuelve a su estado normal.
+- La interfaz principal `index.html` quedó actualizada (commit `de332de4dc5a6548a33fc2d5dee431ee0dd4a8ab`).
+- La misma interfaz fue incorporada a `supabase/functions/ia-personal-web/index.ts` (commit `87cdd7f0df988bc0ef49df70d508f4b1f910ec11`) y desplegada como Edge Function `ia-personal-web` versión 14 ACTIVE, `verify_jwt=false` (shell público; datos privados siguen protegidos por API autenticada).
+- Se recuperó el despliegue y se comprobó que la fuente coincide byte por byte con GitHub. El HTML desplegado contiene el botón de prueba, la opción de detener y la corrección anterior de puntuación; no contiene secretos de servidor.
+- Pendiente: escuchar la prueba en un navegador real del Motorola y elegir la voz que resulte agradable. No se puede evaluar la calidad auditiva desde una revisión estática.
