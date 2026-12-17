@@ -55,6 +55,7 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 </nav>
 <section id="screen-chat" class="screen">
 <div class="panel chatpanel"><div class="chathead"><div><strong id="chatTitle">Tu asistente</strong><p id="chatSubtitle">Tu espacio privado, siempre a mano.</p></div><button id="newChat">＋ Nuevo</button></div>
+<details id="conversationSummaryPanel" style="margin:8px 0;padding:8px 12px;border:1px solid var(--border);border-radius:12px" hidden><summary style="cursor:pointer;font-size:13px">Resumen para retomar esta conversación</summary><p id="conversationSummary" style="font-size:13px;white-space:pre-wrap;margin:8px 0 2px"></p></details>
 <div id="messages" class="messages"><div class="welcome"><div class="welcome-mark">✦</div><h1>¿En qué trabajamos?</h1><p>Escribime lo que necesitás. Podemos conversar, organizar ideas y crear tareas para retomarlas después.</p><button id="welcomeNew" class="secondary">Iniciar una conversación</button></div></div>
 <div class="actions" style="align-items:center"><span style="color:var(--muted);font-size:13px">Cómo responde la IA:</span><button id="modeWrite" class="secondary" type="button" aria-pressed="true">✍️ Escribir</button><button id="modeSpeak" class="secondary" type="button" aria-pressed="false">🔊 Hablar</button><button id="modeAuto" class="secondary" type="button" aria-pressed="false">✨ Automático</button></div><div class="composer"><textarea id="message" rows="1" placeholder="Escribí un mensaje…"></textarea><button id="mic" class="secondary" title="Dictar">🎙</button><button id="send" title="Enviar">➤</button></div><div id="chatError" class="error"></div></div>
 </section>
@@ -122,9 +123,14 @@ async function loadMemoryProposals(){
  if(!(d.proposals||[]).length){const p=document.createElement('p');p.textContent='No hay memorias pendientes de revisión.';list.append(p)}
  }catch(e){err('memoryError',e.message)}
 }
+async function loadConversationSummary(id){
+ const panel=$('conversationSummaryPanel');panel.hidden=true;$('conversationSummary').textContent='';
+ try{const data=await api('/conversations/'+id+'/summary');if(data.summary){$('conversationSummary').textContent=data.summary;panel.hidden=false}}
+ catch(e){console.warn('No se pudo cargar el resumen de conversación',e.message)}
+}
 async function openConversation(id){
  err('chatError','');current=id;renderConversations();const c=conversations.find(x=>x.id===id);$('chatTitle').textContent=c?.title||'Conversación';$('messages').replaceChildren();
- try{const data=await api('/conversations/'+id+'/messages');(data.messages||[]).forEach(m=>addBubble(m.role,m.content));if(!(data.messages||[]).length){const w=document.createElement('div');w.className='welcome';w.innerHTML='<div class="welcome-mark">✦</div><h1>Empecemos</h1><p>Escribí tu primer mensaje abajo.</p>'; $('messages').append(w)}}
+ try{const data=await api('/conversations/'+id+'/messages');(data.messages||[]).forEach(m=>addBubble(m.role,m.content));if(!(data.messages||[]).length){const w=document.createElement('div');w.className='welcome';w.innerHTML='<div class="welcome-mark">✦</div><h1>Empecemos</h1><p>Escribí tu primer mensaje abajo.</p>'; $('messages').append(w)}await loadConversationSummary(id)}
  catch(e){err('chatError',e.message)}
 }
 $('signin').onclick=async()=>{err('loginError','');$('signin').disabled=true;try{const {error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;showApp(true);await loadConversations()}catch(e){err('loginError',e.message)}finally{$('signin').disabled=false}};
@@ -138,7 +144,7 @@ document.querySelectorAll('.navbtn').forEach(b=>b.addEventListener('click',()=>s
 let responseMode=localStorage.getItem('ia-response-mode')||'write';let lastMessageWasVoice=false;
 function setResponseMode(mode){responseMode=mode;localStorage.setItem('ia-response-mode',mode);[['write','modeWrite'],['speak','modeSpeak'],['auto','modeAuto']].forEach(([value,id])=>{const b=$(id);b.classList.toggle('active',value===mode);b.setAttribute('aria-pressed',String(value===mode))});if(mode==='write'&&'speechSynthesis'in window)speechSynthesis.cancel()}
 $('modeWrite').onclick=()=>setResponseMode('write');$('modeSpeak').onclick=()=>setResponseMode('speak');$('modeAuto').onclick=()=>setResponseMode('auto');setResponseMode(responseMode);
-$('send').onclick=async()=>{const content=$('message').value.trim();if(!content)return;if(!current){err('chatError','Creá una conversación primero.');return}$('send').disabled=true;err('chatError','');$('message').value='';addBubble('user',content);const cameFromVoice=lastMessageWasVoice;lastMessageWasVoice=false;try{await api('/conversations/'+current+'/messages','POST',{content});const result=await api('/conversations/'+current+'/chat','POST',{});addBubble('assistant',result.reply);if(result.memory_proposals_created>0){await loadMemoryProposals()}const shouldSpeak=responseMode==='speak'||(responseMode==='auto'&&cameFromVoice);if(shouldSpeak&&'speechSynthesis'in window){speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(result.reply);utterance.lang='es-AR';speechSynthesis.speak(utterance)}}catch(e){err('chatError',e.message)}finally{$('send').disabled=false}};
+$('send').onclick=async()=>{const content=$('message').value.trim();if(!content)return;if(!current){err('chatError','Creá una conversación primero.');return}$('send').disabled=true;err('chatError','');$('message').value='';addBubble('user',content);const cameFromVoice=lastMessageWasVoice;lastMessageWasVoice=false;try{await api('/conversations/'+current+'/messages','POST',{content});const result=await api('/conversations/'+current+'/chat','POST',{});addBubble('assistant',result.reply);if(result.memory_proposals_created>0){await loadMemoryProposals()}if(result.summary_updated){await loadConversationSummary(current)}const shouldSpeak=responseMode==='speak'||(responseMode==='auto'&&cameFromVoice);if(shouldSpeak&&'speechSynthesis'in window){speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(result.reply);utterance.lang='es-AR';speechSynthesis.speak(utterance)}}catch(e){err('chatError',e.message)}finally{$('send').disabled=false}};
 $('message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('send').click()}});
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').classList.remove('hidden')});
