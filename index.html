@@ -110,14 +110,38 @@ async function loadConversations(){
 }
 async function loadProjects(){
  try{
+  const defaults=[
+   {slug:'ia-personal-propia',name:'IA Personal Propia',description:'Cerebro central: memoria, autonomía, herramientas y fábrica para construir proyectos.',
+    memories:[
+     {memory_type:'requirement',title:'Propósito central',content:'Construir más rápido, prolijo y profesional Vendedor IA y futuros proyectos.',evidence:'La estamos creando para construir más rápido prolijo y perfecta vendedor IA y futuros nuevos proyectos.'},
+     {memory_type:'requirement',title:'Memoria compartida entre voz y escritura',content:'La voz y la escritura deben compartir conversaciones, memoria y tareas sin perder contexto.',evidence:'Voz y escritura tienen igual importancia y deben compartir memoria y tareas.'},
+     {memory_type:'requirement',title:'Retomar trabajos interrumpidos',content:'Antes de trabajar, recuperar automáticamente decisiones, requisitos, avances, problemas y próximo paso del proyecto.',evidence:'La memoria de estos proyectos debe existir desde el día 1 y permitir continuar sin perder el hilo.'},
+     {memory_type:'decision',title:'Sin costos inesperados',content:'Mantener servicios gratuitos mientras alcancen y no activar pagos ni facturación sin autorización expresa.',evidence:'No activar facturación ni servicios pagos sin autorización.'}
+    ]},
+   {slug:'vendedor-ia',name:'Vendedor IA',description:'Sistema comercial multi-rubro, automatizado y conectado a la memoria central.',
+    memories:[
+     {memory_type:'requirement',title:'Atención multi-rubro',content:'Vendedor IA debe poder adaptarse a muchos rubros de pequeños negocios, no solamente a carpintería de aluminio.',evidence:'Vendedor IA para muchos pequeños negocios, no solamente carpintería de aluminio.'},
+     {memory_type:'decision',title:'Modelo de ingresos',content:'La monetización prevista combina una suscripción mensual y una comisión por ventas.',evidence:'Suscripción mensual más comisión por ventas.'},
+     {memory_type:'decision',title:'Automatización comercial',content:'La configuración elegida prioriza funcionamiento automático, cierre por ambos caminos, prestación/entrega para todos los rubros y soporte automático.',evidence:'Asistido a automático; cierre ambos; entrega todos; soporte automático.'},
+     {memory_type:'decision',title:'Canal de lanzamiento',content:'El lanzamiento inicial se realizará por WhatsApp usando un número propio.',evidence:'Lanzamiento WhatsApp; número propio.'}
+    ]}
+  ];
   let data=await api('/projects');projects=data.projects||[];
-  if(!projects.length){
-   const defaults=[
-    {slug:'ia-personal-propia',name:'IA Personal Propia',description:'Cerebro central: memoria, autonomía, herramientas y fábrica para construir proyectos.'},
-    {slug:'vendedor-ia',name:'Vendedor IA',description:'Sistema comercial multi-rubro, automatizado y conectado a la memoria central.'}
-   ];
-   for(const p of defaults){try{await api('/projects','POST',p)}catch(e){if(!String(e.message).includes('duplicate'))throw e}}
-   data=await api('/projects');projects=data.projects||[];
+  for(const p of defaults){
+   if(!projects.some(x=>x.slug===p.slug)){
+    try{await api('/projects','POST',{slug:p.slug,name:p.name,description:p.description})}
+    catch(e){if(!String(e.message).toLowerCase().includes('duplicate'))throw e}
+   }
+  }
+  data=await api('/projects');projects=data.projects||[];
+  for(const seed of defaults){
+   const project=projects.find(p=>p.slug===seed.slug);if(!project)continue;
+   const context=await api('/projects/'+project.id+'/context');
+   if((context.context?.memory||[]).length===0){
+    for(const memory of seed.memories){
+     await api('/projects/'+project.id+'/memory','POST',{...memory,evidence:memory.evidence,source:'historial inicial del proyecto',confidence:5,verification_status:'confirmed'});
+    }
+   }
   }
   renderProjects();
  }catch(e){err('projectError',e.message)}
