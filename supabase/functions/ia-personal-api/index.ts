@@ -277,11 +277,14 @@ Deno.serve(async (req: Request) => {
       const allowedTaskStatuses = ["pending", "in_progress", "paused", "completed", "cancelled"];
       if (!allowedTaskStatuses.includes(body.status)) return reply(400, { error: "invalid_status" });
       if (!allowedTaskStatuses.includes(body.expected_status)) return reply(400, { error: "expected_status_required" });
-      const { data, error } = await supabase.rpc("ia_personal_set_task_status", {
+      if (body.request_id !== undefined && (typeof body.request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.request_id))) return reply(400, { error: "invalid_request_id" });
+      const statusArgs: Record<string, unknown> = {
         p_task_id: taskStatus[1], p_status: body.status,
         p_note: typeof body.note === "string" ? body.note : "",
         p_expected_status: body.expected_status,
-      });
+      };
+      if (body.request_id) statusArgs.p_request_id = body.request_id;
+      const { data, error } = await supabase.rpc("ia_personal_set_task_status", statusArgs);
       if (error) {
         if (error.code === "40001") return reply(409, { error: "task_status_conflict", detail: "La tarea cambió desde la última actualización. Actualizá la lista e intentá de nuevo." });
         return reply(400, { error: "request_failed", detail: error.message });
