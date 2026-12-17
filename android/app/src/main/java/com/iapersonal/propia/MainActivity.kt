@@ -3,24 +3,47 @@ package com.iapersonal.propia
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.util.Base64
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.spec.ECGenParameterSpec
 
 /**
- * Primer puente Android de IA Personal Propia.
+ * Puente Android de IA Personal Propia.
  *
- * Solo acepta destinos enumerados en esta clase. No interpreta intents arbitrarios,
- * no solicita permisos de accesibilidad y no puede leer credenciales ni autenticación.
+ * Las acciones locales usan destinos enumerados. El emparejamiento registra
+ * únicamente la clave pública; la clave privada se genera y permanece en Android Keystore.
+ * Esta versión todavía no recibe ni ejecuta órdenes remotas.
  */
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var pairingCode: EditText
+    private lateinit var pairButton: Button
+
+    companion object {
+        private const val KEY_ALIAS = "ia_personal_device_signing_v1"
+        private const val ENROLL_URL =
+            "https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-device-enroll"
+        // Clave publicable del proyecto. No es una clave secreta ni permite saltar RLS.
+        private const val SUPABASE_PUBLISHABLE_KEY =
+            "sb_publishable_ZjXRaBQQ-jRr8rZwYF-R1A_4e0-KsXL"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,10 +68,16 @@ class MainActivity : Activity() {
             textSize = 15f
             setTextColor(android.graphics.Color.LTGRAY)
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 22)
+            setPadding(0, 8, 0, 18)
         }
         status = TextView(this).apply {
-            text = "Listo. Elegí una acción de prueba."
+            val savedId = getSharedPreferences("ia_personal", MODE_PRIVATE)
+                .getString("paired_device_id", null)
+            text = if (savedId.isNullOrBlank()) {
+                "Listo. El teléfono todavía no está vinculado."
+            } else {
+                "Este teléfono figura vinculado. Todavía no recibe órdenes remotas."
+            }
             textSize = 14f
             setTextColor(android.graphics.Color.rgb(190, 220, 210))
             gravity = Gravity.CENTER
@@ -57,6 +86,44 @@ class MainActivity : Activity() {
         root.addView(title)
         root.addView(subtitle)
         root.addView(status)
+
+        val pairingTitle = TextView(this).apply {
+            text = "Vincular este teléfono"
+            textSize = 18f
+            setTextColor(android.graphics.Color.WHITE)
+            setPadding(0, 16, 0, 4)
+        }
+        val pairingNote = TextView(this).apply {
+            text = "Generá el código desde IA Personal Propia en la web y pegalo aquí. Dura 5 minutos y se usa una sola vez."
+            textSize = 13f
+            setTextColor(android.graphics.Color.LTGRAY)
+            setPadding(0, 0, 0, 10)
+        }
+        pairingCode = EditText(this).apply {
+            hint = "Código de vínculo"
+            singleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            setTextColor(android.graphics.Color.WHITE)
+            setHintTextColor(android.graphics.Color.GRAY)
+            setPadding(14, 12, 14, 12)
+        }
+        pairButton = Button(this).apply {
+            text = "Vincular de forma segura"
+            isAllCaps = false
+            setOnClickListener { pairDevice() }
+        }
+        root.addView(pairingTitle)
+        root.addView(pairingNote)
+        root.addView(pairingCode, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        root.addView(pairButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 18 })
+
         addAction(root, "Abrir WhatsApp") { openPackage("com.whatsapp", "WhatsApp") }
         addAction(root, "Abrir Chrome") { openPackage("com.android.chrome", "Chrome") }
         addAction(root, "Abrir cámara") { launchIntent(Intent(MediaStore.ACTION_IMAGE_CAPTURE), "Cámara") }
@@ -65,7 +132,7 @@ class MainActivity : Activity() {
         addAction(root, "Mostrar alarmas") { launchIntent(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Alarmas") }
 
         val foot = TextView(this).apply {
-            text = "La autenticación biométrica y las claves quedan siempre bajo tu control."
+            text = "La clave privada queda dentro de Android Keystore. La app no solicita huella, rostro, PIN ni contraseña y todavía no ejecuta órdenes remotas."
             textSize = 12f
             setTextColor(android.graphics.Color.LTGRAY)
             gravity = Gravity.CENTER
@@ -74,6 +141,110 @@ class MainActivity : Activity() {
         root.addView(foot)
         val scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll)
+    }
+
+    private fun pairDevice() {
+        val code = pairingCode.text.toString().trim()
+        if (!code.matches(Regex("^[A-Za-z0-9_-]{43}$"))) {
+            status.text = "El código debe tener 43 caracteres. Generá uno nuevo desde la web si venció."
+            return
+        }
+        pairButton.isEnabled = false
+        status.text = "Preparando la clave segura y verificando el código…"
+
+        Thread {
+            var message = "No se pudo completar el vínculo."
+            var success = false
+            try {
+                val keyPair = getOrCreateSigningKey()
+                val publicKey = Base64.encodeToString(
+                    keyPair.public.encoded,
+                    Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+                )
+                val deviceLabel = "${Build.MANUFACTURER} ${Build.MODEL}"
+                    .replace(Regex("[\\p{C}]"), "")
+                    .take(80)
+                    .ifBlank { "Android" }
+                val body = JSONObject()
+                    .put("pairing_code", code)
+                    .put("public_key_spki", publicKey)
+                    .put("device_label", deviceLabel)
+
+                val connection = (URL(ENROLL_URL).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+                try {
+                    connection.outputStream.use {
+                        it.write(body.toString().toByteArray(Charsets.UTF_8))
+                    }
+                    val responseCode = connection.responseCode
+                    val stream = if (responseCode in 200..299) {
+                        connection.inputStream
+                    } else {
+                        connection.errorStream
+                    }
+                    val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
+                    val response = JSONObject(responseText)
+                    if (responseCode == 201 && response.optBoolean("paired")) {
+                        val deviceId = response.optString("device_id")
+                        getSharedPreferences("ia_personal", MODE_PRIVATE).edit()
+                            .putString("paired_device_id", deviceId)
+                            .apply()
+                        success = true
+                        message = "Teléfono vinculado correctamente. Todavía no recibe órdenes remotas."
+                    } else {
+                        message = when (response.optString("error")) {
+                            "invalid_or_expired_pairing_code" ->
+                                "El código venció o no es válido. Generá uno nuevo desde la web."
+                            "device_already_registered" ->
+                                "Esta clave ya está vinculada. Revisá los dispositivos desde la web."
+                            "invalid_public_key" ->
+                                "No se pudo validar la clave segura del teléfono."
+                            else -> "No se pudo vincular. Revisá el código y la conexión e intentá nuevamente."
+                        }
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (_: Exception) {
+                message = "No se pudo conectar o preparar la clave. Revisá Internet e intentá nuevamente."
+            }
+            runOnUiThread {
+                status.text = message
+                pairButton.isEnabled = true
+                if (success) pairingCode.setText("")
+            }
+        }.start()
+    }
+
+    private fun getOrCreateSigningKey(): KeyPair {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            val privateKey = keyStore.getKey(KEY_ALIAS, null) as java.security.PrivateKey
+            val publicKey = keyStore.getCertificate(KEY_ALIAS).publicKey
+            return KeyPair(publicKey, privateKey)
+        }
+
+        val generator = KeyPairGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_EC,
+            "AndroidKeyStore"
+        )
+        val spec = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+        )
+            .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+            .setDigests(KeyProperties.DIGEST_SHA256)
+            .setUserAuthenticationRequired(false)
+            .build()
+        generator.initialize(spec)
+        return generator.generateKeyPair()
     }
 
     private fun addAction(parent: LinearLayout, label: String, action: () -> Unit) {
