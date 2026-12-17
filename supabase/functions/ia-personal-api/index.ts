@@ -321,6 +321,7 @@ Deno.serve(async (req: Request) => {
         if (error) return reply(400, { error: "request_failed", detail: error.message });
         return reply(200, { messages: data ?? [] });
       }
+      if (req.method !== "POST") return reply(405, { error: "method_not_allowed" });
       const body = await req.json().catch(() => ({}));
       if (typeof body.content !== "string") return reply(400, { error: "content_required" });
       const { data, error } = await supabase.rpc("ia_personal_add_user_message", {
