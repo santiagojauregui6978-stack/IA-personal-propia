@@ -250,3 +250,13 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - API v36 pasa el ID del mensaje del usuario como `p_request_id`, completando la protección de reintentos para cambios de estado de tareas.
 - Prueba de integración SQL: doble llamada con la misma clave devolvió el estado completado y produjo un único evento; contenido distinto con la misma clave fue rechazado. Se eliminaron explícitamente los registros temporales de prueba y se verificó que no quedaran tareas de prueba.
 - Migración commit `721bc921115a1d7378733044fe11c82f43f6c67f`; API commit `532c47ae2320280a58214a1b89a713c7700373be`. API v36 activa, SHA-256 `783a56cd21377d09e6071333219433c1501f16e39881f2ff9ae74cd83b10b2af`.
+
+
+## Reintentos idempotentes de respuestas y memorias — 17-12-2026
+- Migración `20261218003000_idempotent_assistant_replies.sql`: agrega una sobrecarga de `ia_personal_add_assistant_message` que vincula cada respuesta al UUID del mensaje del usuario. Una repetición conserva la primera respuesta y no incrementa dos veces `message_count`.
+- Nueva RPC `ia_personal_get_assistant_message_for_request`: permite a la API comprobar si la respuesta ya quedó guardada antes de volver a llamar al modelo. Si no puede verificarlo, la API falla de forma segura y no genera otra respuesta.
+- API v37 activa: recupera una respuesta guardada para el último mensaje de usuario y guarda la nueva respuesta usando ese mismo UUID. `verify_jwt=true`. SHA-256 activo: `69b650d7be131911c313c082a76ad9805f049fd3e0af449f001549243eaff6ed`.
+- Migración `20261218004500_idempotent_memory_decisions.sql`: aprobar/rechazar nuevamente una propuesta con la misma decisión devuelve su estado ya confirmado; una decisión opuesta se rechaza. Archivar nuevamente un recuerdo devuelve la fecha de archivo existente.
+- Permisos verificados para las nuevas RPC: `anon` sin EXECUTE, `authenticated` habilitado; funciones `SECURITY INVOKER`.
+- Commits: migración respuestas `4c5d62a10495df15145be7c394bb6a3ded31064b`; API `d42e548c3a3b1d2d950eb0a5e4d03d8edda26f2e`; migración memorias `bf4a924d89f0e9971650285bf14686d15cd9ae64`.
+- Verificación de código activo: API v37 comparada con el archivo GitHub y coincide. Pendiente: prueba de extremo a extremo con sesión real y prueba visual/física en el Motorola; no se alteraron conversaciones ni recuerdos reales durante esta revisión.
