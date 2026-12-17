@@ -84,3 +84,15 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - El cliente obtiene la sesión de Supabase Auth y envía el access token como `Authorization: Bearer` en las llamadas a la API privada y a las funciones administrativas del dispositivo. Si no hay sesión, las funciones cliente no envían la operación.
 - El inicio de sesión usa correo y contraseña mediante Supabase Auth. El botón «Crear mi cuenta» sigue presente y llama a `signUp`; la configuración global de altas no puede confirmarse desde esta inspección de código. No se cambió esa configuración.
 - La revisión fue estática de la fuente activa. Falta validar en Chrome/Android el inicio de sesión, persistencia/renovación de sesión, cierre de sesión y respuestas HTTP reales.
+
+
+## Auditoría y corrección del canal Android — 17-12-2026
+- Se revisaron las funciones activas de vinculación, autenticación criptográfica, administración de dispositivos y órdenes Android.
+- Las funciones administrativas exigen un Bearer token validado por Supabase Auth y derivan el propietario del usuario autenticado; las operaciones de listado, revocación, estado y creación de órdenes reciben ese identificador, y las funciones SQL filtran por propietario/dispositivo.
+- El enrolamiento público está limitado por IP mediante HMAC y una ventana de 10 minutos; el código de vinculación es de un solo uso y caduca a los 5 minutos. La clave pública del dispositivo se valida como ECDSA P-256.
+- La autenticación del dispositivo verifica firma ECDSA sobre ruta, marca temporal, nonce y hash del cuerpo; exige una ventana temporal de 60 segundos y registra nonces para impedir repetición. Las órdenes usan lease temporal y transiciones de estado controladas.
+- Se verificó que las funciones RPC de dispositivos no son ejecutables por `anon` ni `authenticated`; solo por `service_role`. Las funciones SQL revisadas son `SECURITY INVOKER`.
+- Hallazgo corregido: `ia-device-auth` verificaba la firma usando el método canónico POST, pero no rechazaba expresamente otros métodos HTTP. Ahora devuelve HTTP 405 para cualquier método distinto de POST (después del preflight OPTIONS).
+- `ia-device-auth` desplegada versión 6, `verify_jwt=false` porque realiza autenticación propia mediante firma ECDSA del dispositivo. SHA-256 activo: `f05e72d08e870f234dc3e448888eafde4e5590528d0576a71e7ae96354e302e8`.
+- Código activo y archivo de GitHub comprobados idénticos. Commit de corrección: `04c59ee175b03549691337f6c5342d3aea2cfc90`.
+- No se ejecutaron órdenes reales ni se vinculó un teléfono. Falta prueba funcional desde Android con confirmación local, revocación y vencimiento de órdenes.
