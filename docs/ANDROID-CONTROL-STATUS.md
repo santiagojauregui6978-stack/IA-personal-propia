@@ -312,3 +312,18 @@ Verificación pendiente: pruebas funcionales con dos cuentas/conversaciones, con
 - Revisión de tablas privadas de control: las cinco tablas sensibles de dispositivos/órdenes mantienen RLS activado y no tienen políticas; los grants inspeccionados muestran acceso de tabla solo para `service_role`, sin grants directos para `anon` ni `authenticated`. El aviso INFO del asesor por RLS sin políticas es intencional: mantiene el bloqueo por defecto.
 - Worker: el registro de cron existe pero `active=false`; no ejecuta tareas programadas. La Edge Function del worker figura ACTIVE como endpoint, lo que por sí solo no significa que haya ejecución automática.
 - Avisos de seguridad que quedan sin tocar: `pg_net` instalado en `public` y protección de contraseñas filtradas de Auth desactivada. Requieren revisar dependencias/configuración del proyecto antes de cambiarse; no se hizo ningún cambio potencialmente disruptivo.
+
+
+## Auditoría de superficies públicas y funciones privilegiadas — 2026-12-17
+
+Se revisaron las Edge Functions activas y los permisos de las funciones SQL privilegiadas:
+
+- ia-personal-api y ia-device-command-admin exigen JWT (verify_jwt=true).
+- ia-personal-chat también exige JWT, aunque ya no es la ruta principal del chat.
+- Las funciones públicas con verify_jwt=false fueron inspeccionadas individualmente: ia-personal-web, ia-personal-app e ia-personal-inicio sirven una interfaz estática o una redirección; ia-personal-worker valida un secreto interno mediante RPC antes de reclamar tareas; ia-device-auth usa autenticación criptográfica del dispositivo; ia-device-enroll conserva el desafío de vínculo de un solo uso y el límite de frecuencia.
+- La consulta de funciones SQL SECURITY DEFINER en el esquema public encontró únicamente las tres funciones internas del trabajador (ia_personal_worker_claim_task, ia_personal_worker_finish_step, ia_personal_worker_validate_secret). Las tres tienen search_path='' y ejecución denegada a anon y authenticated, permitida solo a service_role.
+- Se revisó la validación de propiedad de mensajes y conversaciones. Las RPC de lectura/escritura derivan el propietario desde auth.uid() y verifican que la conversación pertenezca a esa cuenta. Los mensajes de usuario tienen límite de 12.000 caracteres y los del asistente de 24.000; el historial de conversación devuelve como máximo 300 mensajes.
+
+No se hicieron llamadas a endpoints públicos, no se enviaron órdenes ni se modificaron credenciales o permisos.
+
+Los avisos restantes del asesor de seguridad siguen siendo: pg_net instalado en public y protección de contraseñas filtradas de Auth desactivada. No se cambió ninguno: mover una extensión requiere revisar sus dependencias y la protección de contraseñas modifica el comportamiento del inicio de sesión. Las cinco tablas privadas de dispositivos/órdenes con RLS sin políticas siguen siendo una denegación por defecto intencional.
