@@ -127,3 +127,12 @@ Las tres tablas tienen RLS habilitado, políticas de aislamiento por propietario
 - La Edge Function `ia-personal-api` quedó activa en versión 16 con la ruta de confirmación de recuerdos. El frontend incluye el control de confirmación y el service worker pasó a caché v9.
 
 **Pendiente:** probar con una conversación real vinculada a un proyecto que una decisión explícita genere una propuesta no confirmada, que aparezca en la memoria del proyecto y que solo pase a confirmada al tocar el botón. La prueba requiere iniciar sesión en la app; no se pidieron ni manipularon contraseñas.
+
+### Memoria de arranque para los proyectos existentes
+
+La pantalla Proyectos ya no crea solamente carpetas vacías. En el primer ingreso autenticado, comprueba que existan **IA Personal Propia** y **Vendedor IA**, y carga los recuerdos iniciales confirmados que se recuperaron del historial previo. La carga es idempotente por título: si se interrumpe, completa los recuerdos faltantes sin duplicar los que ya existen.
+
+- IA Personal Propia: propósito de fábrica de proyectos, memoria compartida entre voz y escritura, continuidad tras interrupciones y regla de no activar costos sin autorización.
+- Vendedor IA: atención multi-rubro, modelo previsto de suscripción mensual más comisión, automatización comercial y lanzamiento por WhatsApp con número propio.
+
+Estos recuerdos iniciales se guardan como confirmados y con fuente identificada como historial inicial del proyecto. Los recuerdos nuevos extraídos de conversaciones se guardan como no verificados hasta que el propietario los confirme.
