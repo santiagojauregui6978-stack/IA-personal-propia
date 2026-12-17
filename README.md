@@ -47,3 +47,10 @@ Las claves privadas permanecen en el servidor. Nunca incluir claves de proveedor
 
 ## Autonomía y trabajo continuo
 La arquitectura y el estado real del trabajador autónomo están documentados en [docs/AUTONOMIA-Y-TRABAJO-CONTINUO.md](docs/AUTONOMIA-Y-TRABAJO-CONTINUO.md). La ejecución programada en la nube todavía no está activada; se habilitará después de probar el motor y configurar la autorización segura.
+
+## Caché y aislamiento de la PWA — 17-12-2026
+- Se revisó el trabajador de servicio que entrega la función privada: solo responde a navegaciones GET del shell; no intercepta solicitudes API autenticadas (fetch/XHR), POST ni las respuestas de chat, memorias o proyectos.
+- La caché usa el prefijo exclusivo `ia-personal-shell-`; al activar una versión nueva solo elimina cachés anteriores de esta misma aplicación, no las de otras aplicaciones del mismo origen.
+- El servidor entrega HTML, manifiesto, icono y trabajador con `Cache-Control: no-store`. El shell se conserva únicamente para ofrecer una pantalla de respaldo si no hay conexión.
+- Se sincronizaron `service-worker.js` y `manifest.webmanifest` del repositorio con las rutas reales de la PWA privada. Estos archivos estáticos del repositorio no sustituyen la función desplegada.
+- La revisión fue de código y configuración; todavía falta comprobar el comportamiento HTTP y en Chrome/Android real.
