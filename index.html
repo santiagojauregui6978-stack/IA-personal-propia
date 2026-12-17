@@ -169,9 +169,9 @@ async function openProject(id){
  activeProject=projects.find(p=>p.id===id);if(!activeProject)return;
  err('projectError','');$('projectDetail').classList.remove('hidden');$('projectDetailName').textContent=activeProject.name;
  $('projectDetailDescription').textContent=activeProject.description||'';
- $('projectCurrentState').textContent=activeProject.current_state?'Situación actual: '+activeProject.current_state:'Situación actual: todavía no registrada.';
- $('projectNextStep').textContent=activeProject.next_step?'Próximo paso: '+activeProject.next_step:'Próximo paso: pendiente de definir.';
- $('projectMemoryList').replaceChildren();$('projectEventList').replaceChildren();
+ $('projectStateInput').value=activeProject.current_state||'';
+ $('projectNextInput').value=activeProject.next_step||'';
+ $('projectMemoryList').replaceChildren();$('projectEventList').replaceChildren();$('projectTaskList').replaceChildren();
  try{
   const d=await api('/projects/'+id+'/context');const ctx=d.context||{};
   const p=ctx.project||activeProject;
