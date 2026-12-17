@@ -51,6 +51,34 @@ Deno.serve(async (req: Request) => {
   const declaredLength = Number(req.headers.get("content-length") ?? "0");
   if (declaredLength > 8192) return json(413, { error: "request_too_large" }, origin);
 
+  // Supabase's hosted ingress supplies cf-connecting-ip. Do not fall back to
+  // client-controlled X-Forwarded-For values for security decisions.
+  const clientIp = req.headers.get("cf-connecting-ip")?.trim();
+  if (!clientIp || clientIp.length > 64) {
+    return json(503, { error: "client_ip_unavailable" }, origin);
+  }
+
+  const url = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !serviceKey) return json(503, { error: "server_configuration_missing" }, origin);
+
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const sourceHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clientIp)));
+  const { data: rateData, error: rateError } = await admin.rpc("ia_personal_check_device_enroll_rate_limit", {
+    p_source_hash: bytea(sourceHash),
+  });
+
+  if (rateError || !Array.isArray(rateData) || typeof rateData[0]?.allowed !== "boolean") {
+    return json(503, { error: "rate_limit_unavailable" }, origin);
+  }
+  if (!rateData[0].allowed) {
+    const retryAfter = Math.max(1, Number(rateData[0].retry_after_seconds) || 60);
+    return new Response(JSON.stringify({ error: "too_many_requests" }), {
+      status: 429,
+      headers: { ...headers(origin), "Retry-After": String(retryAfter) },
+    });
+  }
+
   const rawBody = await req.text();
   if (new TextEncoder().encode(rawBody).length > 8192) return json(413, { error: "request_too_large" }, origin);
   let body: Record<string, unknown>;
@@ -90,13 +118,8 @@ Deno.serve(async (req: Request) => {
     return json(400, { error: "invalid_public_key" }, origin);
   }
 
-  const url = Deno.env.get("SUPABASE_URL");
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!url || !serviceKey) return json(503, { error: "server_configuration_missing" }, origin);
-
   const codeHash = new Uint8Array(await crypto.subtle.digest("SHA-256", codeBytes));
   const fingerprint = new Uint8Array(await crypto.subtle.digest("SHA-256", publicKeyBytes));
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
   const { data, error } = await admin.rpc("ia_personal_consume_device_pairing", {
     p_code_hash: bytea(codeHash),
