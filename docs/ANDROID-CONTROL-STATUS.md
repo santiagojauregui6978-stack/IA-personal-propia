@@ -28,12 +28,12 @@ El diseño requiere:
 
 ## Base de datos — 2026-12-17
 
-Se aplicaron tres migraciones aditivas al proyecto Supabase:
+Se aplicaron cinco migraciones aditivas al proyecto Supabase:
 - `20261217093829_add_secure_device_pairing_tables`
 - `20261217093912_support_android_spki_and_atomic_pairing`
 - `20261217094349_add_private_device_admin_rpcs`
-- `20261217100000_add_device_nonce_registration_rpc`
-- `20261217103000_add_device_verification_key_rpc`
+- `20261217095039_add_device_nonce_registration_rpc`
+- `20261217095224_add_device_verification_key_rpc`
 
 Tablas privadas:
 - `private.device_pairing_sessions`: desafíos temporales; guarda solo hash SHA-256 del código, vencimiento y marca de consumo.
