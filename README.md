@@ -113,3 +113,11 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - No se detectó en esta revisión estática una ruta que permita listar, revocar, consultar o crear órdenes para dispositivos de otro propietario, ni una ejecución remota sin autorización local del Motorola.
 - Observación pendiente no bloqueante: la PWA no registra un listener `onAuthStateChange`; si la sesión se invalida mientras la pantalla permanece abierta, la interfaz puede seguir mostrándose hasta la siguiente operación autenticada, que devolverá error. Conviene mejorar la actualización visual del estado de sesión antes de las pruebas finales.
 - Alcance: inspección estática de frontend, funciones desplegadas y RPC previamente auditadas. No se generó código de vínculo, no se creó ni envió ninguna orden, no se revocó ningún dispositivo y no se realizaron pruebas HTTP/navegador.
+
+## PWA v16 — sincronización del estado de sesión — 17-12-2026
+- Desplegada `ia-personal-web` versión 16, `verify_jwt=false` (solo entrega el shell; los datos privados siguen protegidos por Bearer token y API autenticada).
+- Se agregó un listener de Supabase Auth: al cerrar sesión limpia el estado y las vistas privadas de la interfaz; al iniciar sesión desde otra pestaña/dispositivo actualiza el estado y vuelve a cargar los datos del usuario activo.
+- Se evita ejecutar operaciones asíncronas dentro del callback de Auth: la recarga se difiere a una microtarea y comprueba que siga existiendo una sesión.
+- Se eliminaron recargas duplicadas de conversaciones en los controladores de inicio de sesión/registro; la carga se coordina desde el evento de autenticación o la sesión inicial.
+- SHA-256 de la fuente activa: `7b579d25800385f84624a67cc79b43b067903b7195c445da85ce043d98ab38a0`. Fuente desplegada recuperada y sincronizada en GitHub. Commit GitHub: `dc069d0cd2211e539da78052a5e8e2653ae58c92`.
+- Validación realizada: inspección de fuente activa y condiciones del listener. No se probó en Chrome/Android ni se invalidó una sesión real; esas pruebas siguen pendientes.
