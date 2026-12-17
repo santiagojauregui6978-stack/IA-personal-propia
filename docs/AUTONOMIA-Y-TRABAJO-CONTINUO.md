@@ -51,6 +51,7 @@ No debe limitarse a responder preguntas ni afirmar que ejecutó acciones que no 
 - [x] Crear propuestas automáticas de memoria desde mensajes explícitos del usuario (API v11).
 - [x] Guardar propuestas mediante RPC autenticada, limitada al propietario y con deduplicación básica.
 - [x] Mantener aprobación/rechazo manual; mostrar categoría, confianza y evidencia literal en la pantalla Memorias.
+- [x] Mostrar las memorias aprobadas y permitir archivarlas desde la aplicación.
 - [ ] Probar de punta a punta desde la aplicación que una conversación nueva recupera la anterior y que una propuesta real aparece en Memorias.
 - [ ] Añadir resúmenes compactos por conversación para no depender solo de los últimos mensajes.
 - [ ] Mejorar instrucciones del modelo y manejo de errores, límites y reintentos.
