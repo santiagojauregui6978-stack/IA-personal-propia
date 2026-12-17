@@ -397,3 +397,12 @@ Los avisos restantes del asesor de seguridad siguen siendo: pg_net instalado en 
 - Al iniciar, consulta `sb.auth.getSession()`: si encuentra una sesión local, muestra la aplicación e intenta cargar las conversaciones; si no, muestra el acceso.
 - Cada llamada a la API vuelve a obtener la sesión y envía su token como `Bearer`; la API valida el JWT antes de atender solicitudes.
 - Esto confirma que el mecanismo de restauración está implementado en el código. No confirma que el navegador del usuario conserve una sesión anterior: eso depende de la sesión real y del almacenamiento del navegador y requiere prueba de inicio de sesión.
+
+## Corrección de puntuación en lectura por voz — 2026-12-17
+
+- Se corrigió `cleanTextForSpeech()` para que la lectura no pronuncie como palabras la secuencia literal «punto punto punto» usada como puntuación, ni lea puntos suspensivos separados por espacios.
+- La limpieza también elimina comas duplicadas y signos de puntuación sobrantes al comienzo o al final, y conserva signos normales de pregunta.
+- La corrección se guardó en `index.html` (commit `3ef96869445b335bc8dd3d56ab44a193a1371693`) y en la fuente de la PWA privada `supabase/functions/ia-personal-web/index.ts` (commit `b3ec5d9e9b7fba6de3b70ad46e60531e6b730bf1`).
+- Edge Function `ia-personal-web` está en versión 13 ACTIVE. Se recuperó el código desplegado, se decodificó el HTML servido por la función y se confirmó que contiene la corrección. La fuente desplegada coincide byte por byte con el archivo de GitHub.
+- Pruebas de transformación: «Hola. Punto punto punto. Seguimos.» → «Hola, Seguimos.»; «Primer paso... segundo paso.» → «Primer paso, segundo paso.»; «Texto . . . y sigue.» → «Texto, y sigue.»; una pregunta normal conserva sus signos.
+- Estas son pruebas del procesamiento de texto, no una prueba auditiva en el Motorola. La voz elegida y su calidad siguen pendientes de probar con el usuario en navegador real.
