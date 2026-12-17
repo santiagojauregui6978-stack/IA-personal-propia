@@ -34,7 +34,7 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 .welcome h1{font-size:25px}
 .welcome p{margin:0 auto 20px}
 .task-list>.chatitem{width:100%}
-@media(max-width:380px){.navbtn{font-size:12px;padding:10px 2px}.mainnav{gap:3px}}
+@media(max-width:420px){.mainnav{grid-template-columns:repeat(3,1fr)}}\n@media(max-width:380px){.navbtn{font-size:12px;padding:10px 2px}.mainnav{gap:3px}}
 
 </style>
 </head>
@@ -159,7 +159,7 @@ $('projectBack').onclick=()=>{$('projectDetail').classList.add('hidden');activeP
 $('refreshProjects').onclick=loadProjects;
 $('createProject').onclick=async()=>{
  const name=$('projectName').value.trim();if(!name){err('projectError','Escribí el nombre del proyecto.');return}
- const slug=name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
+ const slug=name.normalize('NFD').replace(/\\p{Diacritic}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
  $('createProject').disabled=true;err('projectError','');
  try{await api('/projects','POST',{name,slug,description:$('projectDescription').value.trim()});$('projectName').value='';$('projectDescription').value='';await loadProjects()}
  catch(e){err('projectError',e.message)}finally{$('createProject').disabled=false}
