@@ -53,7 +53,8 @@ No debe limitarse a responder preguntas ni afirmar que ejecutó acciones que no 
 - [x] Mantener aprobación/rechazo manual; mostrar categoría, confianza y evidencia literal en la pantalla Memorias.
 - [x] Mostrar las memorias aprobadas y permitir archivarlas desde la aplicación.
 - [ ] Probar de punta a punta desde la aplicación que una conversación nueva recupera la anterior y que una propuesta real aparece en Memorias.
-- [ ] Añadir resúmenes compactos por conversación para no depender solo de los últimos mensajes.
+- [x] Generar resúmenes compactos cada 8 mensajes nuevos, con límites para excluir secretos y datos sensibles.
+- [x] Guardar resúmenes con control de propietario y recuperarlos al abrir conversaciones y como contexto para nuevas sesiones.
 - [ ] Mejorar instrucciones del modelo y manejo de errores, límites y reintentos.
 
 **Límites de memoria automática:** máximo 2 propuestas por mensaje; solo afirmaciones explícitas del usuario; las preguntas y las inferencias no se guardan como hechos; la extracción excluye secretos y categorías sensibles; cualquier propuesta queda pendiente de aprobación. Si falla la extracción, la respuesta normal del chat no se bloquea.
