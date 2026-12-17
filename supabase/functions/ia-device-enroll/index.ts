@@ -39,6 +39,34 @@ function bytea(bytes: Uint8Array): string {
   return "\\x" + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function readBodyLimited(req: Request, maxBytes: number): Promise<Uint8Array | null> {
+  if (!req.body) return new Uint8Array();
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return result;
+}
+
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
   if (req.method === "OPTIONS") {
@@ -87,11 +115,11 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const rawBody = await req.text();
-  if (new TextEncoder().encode(rawBody).length > 8192) return json(413, { error: "request_too_large" }, origin);
+  const rawBody = await readBodyLimited(req, 8192);
+  if (!rawBody) return json(413, { error: "request_too_large" }, origin);
   let body: Record<string, unknown>;
   try {
-    body = JSON.parse(rawBody);
+    body = JSON.parse(new TextDecoder().decode(rawBody));
   } catch {
     return json(400, { error: "invalid_request" }, origin);
   }
