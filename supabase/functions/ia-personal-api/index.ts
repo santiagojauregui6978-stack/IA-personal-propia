@@ -161,12 +161,11 @@ Deno.serve(async (req: Request) => {
     }
     if (req.method === "POST" && path === "/conversations") {
       const body = await req.json().catch(() => ({}));
-      const { data, error } = await supabase.rpc("ia_personal_create_conversation", {
-        p_title: typeof body.title === "string" ? body.title : "Nueva conversación",
-        p_project_id: typeof body.project_id === "string" ? body.project_id : null,
-      });
-      if (error) return reply(400, { error: "request_failed", detail: error.message });
-      return reply(201, { conversation: data?.[0] ?? null });
+      if (body.request_id !== undefined && (typeof body.request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.request_id))) return reply(400, { error: "invalid_request_id" });
+      const args = { p_title: typeof body.title === "string" ? body.title : "Nueva conversación", p_project_id: typeof body.project_id === "string" ? body.project_id : null };
+      const { data, error } = body.request_id ? await supabase.rpc("ia_personal_create_conversation_idempotent", { p_request_id: body.request_id, ...args }) : await supabase.rpc("ia_personal_create_conversation", args);
+      if (error) return reply(error.message?.includes("idempotency_key_reused") ? 409 : 400, { error: "request_failed", detail: error.message });
+      return reply(201, { conversation: body.request_id ? data : data?.[0] ?? null });
     }
     if (req.method === "GET" && path === "/projects") {
       const { data, error } = await supabase.rpc("ia_personal_list_projects");
@@ -176,12 +175,11 @@ Deno.serve(async (req: Request) => {
     if (req.method === "POST" && path === "/projects") {
       const body = await req.json().catch(() => ({}));
       if (typeof body.name !== "string" || typeof body.slug !== "string") return reply(400, { error: "project_name_and_slug_required" });
-      const { data, error } = await supabase.rpc("ia_personal_create_project", {
-        p_slug: body.slug, p_name: body.name,
-        p_description: typeof body.description === "string" ? body.description : "",
-      });
-      if (error) return reply(400, { error: "request_failed", detail: error.message });
-      return reply(201, { project: data?.[0] ?? null });
+      if (body.request_id !== undefined && (typeof body.request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.request_id))) return reply(400, { error: "invalid_request_id" });
+      const args = { p_slug: body.slug, p_name: body.name, p_description: typeof body.description === "string" ? body.description : "" };
+      const { data, error } = body.request_id ? await supabase.rpc("ia_personal_create_project_idempotent", { p_request_id: body.request_id, ...args }) : await supabase.rpc("ia_personal_create_project", args);
+      if (error) return reply(error.message?.includes("idempotency_key_reused") ? 409 : 400, { error: "request_failed", detail: error.message });
+      return reply(201, { project: body.request_id ? data : data?.[0] ?? null });
     }
     const projectMemoryVerify = path.match(new RegExp("^/projects/([0-9a-f-]{36})/memory/([0-9a-f-]{36})/verify$", "i"));
     if (projectMemoryVerify && req.method === "POST") {
@@ -202,14 +200,11 @@ Deno.serve(async (req: Request) => {
     if (projectTasks && req.method === "POST") {
       const body = await req.json().catch(() => ({}));
       if (typeof body.title !== "string") return reply(400, { error: "title_required" });
-      const { data, error } = await supabase.rpc("ia_personal_create_project_task", {
-        p_project_id: projectTasks[1], p_title: body.title,
-        p_description: typeof body.description === "string" ? body.description : "",
-        p_priority: Number.isInteger(body.priority) ? body.priority : 3,
-        p_due_at: typeof body.due_at === "string" ? body.due_at : null,
-      });
-      if (error) return reply(400, { error: "request_failed", detail: error.message });
-      return reply(201, { task: data?.[0] ?? null });
+      if (body.request_id !== undefined && (typeof body.request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.request_id))) return reply(400, { error: "invalid_request_id" });
+      const args = { p_project_id: projectTasks[1], p_title: body.title, p_description: typeof body.description === "string" ? body.description : "", p_priority: Number.isInteger(body.priority) ? body.priority : 3, p_due_at: typeof body.due_at === "string" ? body.due_at : null };
+      const { data, error } = body.request_id ? await supabase.rpc("ia_personal_create_project_task_idempotent", { p_request_id: body.request_id, ...args }) : await supabase.rpc("ia_personal_create_project_task", args);
+      if (error) return reply(error.message?.includes("idempotency_key_reused") ? 409 : 400, { error: "request_failed", detail: error.message });
+      return reply(201, { task: body.request_id ? data : data?.[0] ?? null });
     }
     const projectPlan = path.match(new RegExp("^/projects/([0-9a-f-]{36})/plan$", "i"));
     if (projectPlan && req.method === "POST") {
@@ -260,14 +255,11 @@ Deno.serve(async (req: Request) => {
     if (req.method === "POST" && path === "/tasks") {
       const body = await req.json().catch(() => ({}));
       if (typeof body.title !== "string") return reply(400, { error: "title_required" });
-      const { data, error } = await supabase.rpc("ia_personal_create_task", {
-        p_title: body.title,
-        p_description: typeof body.description === "string" ? body.description : "",
-        p_priority: Number.isInteger(body.priority) ? body.priority : 3,
-        p_due_at: typeof body.due_at === "string" ? body.due_at : null,
-      });
-      if (error) return reply(400, { error: "request_failed", detail: error.message });
-      return reply(201, { task: data?.[0] ?? null });
+      if (body.request_id !== undefined && (typeof body.request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.request_id))) return reply(400, { error: "invalid_request_id" });
+      const args = { p_title: body.title, p_description: typeof body.description === "string" ? body.description : "", p_priority: Number.isInteger(body.priority) ? body.priority : 3, p_due_at: typeof body.due_at === "string" ? body.due_at : null };
+      const { data, error } = body.request_id ? await supabase.rpc("ia_personal_create_task_idempotent", { p_request_id: body.request_id, ...args }) : await supabase.rpc("ia_personal_create_task", args);
+      if (error) return reply(error.message?.includes("idempotency_key_reused") ? 409 : 400, { error: "request_failed", detail: error.message });
+      return reply(201, { task: body.request_id ? data : data?.[0] ?? null });
     }
     const taskStatus = path.match(/^\/tasks\/([0-9a-f-]{36})\/status$/i);
     if (req.method === "POST" && taskStatus) {
