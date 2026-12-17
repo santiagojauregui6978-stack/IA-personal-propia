@@ -79,6 +79,8 @@ Se desplegaron y versionaron dos funciones independientes:
 ## Validación Android — 2026-12-17
 
 - La compilación Android más reciente del commit `540411472108b3adae60fb4e5f3db1f1434a491a` terminó en **success** (run `50025498933`).
+- Nueva compilación tras añadir `apikey` publicable también al emparejamiento: run `50025749340`, commit `afe67487e7925ad272d04bf90adb61d5d7521fda`, terminó en **success**.
+- Artefacto actualizado: `ia-personal-android-debug`, ID `17101962574`, SHA-256 `64877d10f685b9b7c9098888c68ddf334e04326c41a859d1caa203926a4a6535`, vence el 24-12-2026.
 - Artefacto generado: `ia-personal-android-debug`, ID `17102197942`, SHA-256 `c120c3c9d895f4ed4a4bf2fdd3b1241e1f6fa0e4060992323d359e16dbd73928`.
 - El artefacto vence el 24-12-2026. Es una compilación de prueba; no está instalada ni probada en el Motorola.
 - La compilación anterior había fallado por una propiedad Kotlin mal nombrada; se corrigió y la nueva compilación terminó correctamente.
