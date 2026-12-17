@@ -136,3 +136,15 @@ La pantalla Proyectos ya no crea solamente carpetas vacías. En el primer ingres
 - Vendedor IA: atención multi-rubro, modelo previsto de suscripción mensual más comisión, automatización comercial y lanzamiento por WhatsApp con número propio.
 
 Estos recuerdos iniciales se guardan como confirmados y con fuente identificada como historial inicial del proyecto. Los recuerdos nuevos extraídos de conversaciones se guardan como no verificados hasta que el propietario los confirme.
+
+## Planificación y tareas por proyecto — 2026-12-17
+
+- `private.tasks` ahora admite `project_id` y una clave foránea compuesta con `owner_id`: una tarea solo puede pertenecer a un proyecto del mismo propietario. Al eliminar un proyecto, sus tareas asociadas se eliminan en cascada.
+- RPCs nuevas autenticadas: `ia_personal_create_project_task`, `ia_personal_list_project_tasks` y `ia_personal_update_project_plan`. Todas verifican `auth.uid()`, limitan tamaños y no permiten acceso a proyectos de otra cuenta.
+- `ia_personal_get_project_context` ahora devuelve también las tareas del proyecto con estado, prioridad y fechas; así el contexto que recibe la IA puede incluir trabajo pendiente y completado.
+- Los cambios de estado de tareas vinculadas generan eventos en la bitácora del proyecto, además del historial propio de tareas.
+- Edge Function `ia-personal-api` desplegada como versión 17, con rutas autenticadas para listar/crear tareas de proyecto y actualizar el plan.
+- Interfaz: el detalle de cada proyecto ahora permite editar situación actual y próximo paso, crear tareas, iniciarlas, pausarlas, reanudarlas y completarlas.
+- Service worker actualizado a caché v11.
+
+**Pendiente de validación funcional:** comprobar con una sesión autenticada en la app que se pueda guardar el plan, crear una tarea, cambiar su estado y ver el movimiento en la bitácora. La API y el esquema se verifican desde el proyecto; no se han usado credenciales del propietario ni se ha afirmado una prueba móvil que todavía no se hizo.
