@@ -328,3 +328,34 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Para habilitar retención finita en el futuro, primero habrá que diseñar y probar un protocolo de expiración que el servidor pueda validar (no depender solo de un reloj o dato declarado por el navegador). Después de expirar una clave, el servidor deberá rechazarla incluso si su respuesta detallada ya fue purgada; una marca mínima de rechazo deberá conservarse hasta que exista una garantía técnica de que esa clave ya no puede volver a presentarse.
 - Antes de cualquier limpieza futura: probar reintentos dentro y fuera del plazo, respuesta perdida, cierre/reapertura de pestaña, payload distinto con la misma clave, aislamiento por propietario y concurrencia. La limpieza deberá ser por lotes pequeños, medible y reversible cuando corresponda.
 - Esta política es de diseño y documentación; no se alteró la tabla, no se borraron filas, no se creó ni activó ningún cron y no se desplegaron cambios de API/PWA.
+
+## Diseño propuesto de vencimiento y compactación idempotente — 17-12-2026
+Este diseño todavía **no está implementado ni autorizado para activar limpieza**. Se documenta para cerrar los riesgos antes de modificar la base de datos.
+
+### Alcance
+- La tabla `private.api_idempotency_requests` cubre actualmente cuatro operaciones de creación: conversación, proyecto, tarea y tarea de proyecto.
+- Los mensajes, estados de tareas, eventos y otras operaciones tienen mecanismos idempotentes propios en sus tablas/RPC. No se deben incluir en esta limpieza sin una auditoría separada.
+- La fecha válida debe ser la del servidor (`created_at`) al insertar por primera vez la clave; nunca una fecha enviada por el navegador.
+
+### Propuesta técnica
+1. Ventana de repetición candidata: **30 días desde `created_at`**. Durante ese plazo, la misma clave y el mismo contenido devuelven exactamente la respuesta original; el mismo identificador con otro contenido u operación se rechaza.
+2. Al vencer, la RPC debe rechazar la clave con un error inequívoco (`idempotency_key_expired`) antes de comparar la carga o intentar crear el recurso. La API lo traducirá a HTTP 409.
+3. Después del vencimiento, una limpieza por lotes podrá borrar `request_payload` y `response`, pero conservará indefinidamente una lápida mínima: `owner_id`, `request_id`, `operation` y `created_at`. El índice único se mantiene. Así, una clave antigua jamás vuelve a considerarse nueva aunque se purgue su contenido.
+4. Para permitir la lápida, `request_payload` deberá aceptar NULL. Las RPC deberán distinguir explícitamente una lápida vencida de una fila incompleta: toda fila vencida se rechaza; una fila sin respuesta antes del vencimiento falla cerrada y nunca vuelve a ejecutar la creación.
+5. La limpieza no se habilitará hasta que la API y las RPC apliquen el rechazo por vencimiento. Orden obligatorio: migración compatible, actualización de RPC, actualización de API, pruebas autenticadas, y recién después evaluar un trabajo programado.
+6. La PWA debe conservar las claves pendientes frente a cierre/reapertura del navegador y pérdida de respuesta. Antes de cambiar `sessionStorage` por almacenamiento persistente, revisar el aislamiento por cuenta, cierre de sesión, cambios de usuario y recuperación de errores. Una clave vencida no debe reemplazarse silenciosamente por otra: la interfaz debe informar el conflicto y permitir comprobar el recurso antes de iniciar una operación nueva.
+7. El plazo de 30 días es una **propuesta para evaluación**, no una regla activa. No se debe desplegar hasta comprobar con pruebas que cubre los reintentos reales y que la experiencia de recuperación es segura.
+
+### Pruebas obligatorias antes de activar limpieza
+- Reintento idéntico dentro del plazo devuelve el mismo ID y no duplica recursos.
+- Misma clave con contenido distinto devuelve conflicto.
+- Reintento posterior al vencimiento devuelve 409 y no crea un segundo recurso.
+- Una lápida purgada sigue bloqueando la clave.
+- Una fila sin respuesta antes de vencer falla cerrada.
+- Respuesta perdida, recarga y cierre/reapertura recuperan la misma clave.
+- Dos cuentas no comparten ni pueden consultar las claves de la otra.
+- Solicitudes concurrentes con la misma clave producen un único recurso.
+- Limpieza por lotes no bloquea operaciones normales y registra métricas.
+
+### Estado
+No se agregó ninguna columna, no se cambió ninguna RPC ni ruta, no se cambió el almacenamiento del navegador, no se purgó información y no se programó limpieza. El worker permanece pausado.
