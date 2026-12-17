@@ -29,12 +29,12 @@ El diseño requiere:
 
 Se aplicó la migración aditiva `add_secure_device_pairing_tables` al proyecto Supabase:
 - `private.device_pairing_sessions`: desafíos temporales; guarda solo hash SHA-256 del código, vencimiento y marca de consumo.
-- `private.paired_devices`: clave pública ECDSA P-256, huella de clave, etiqueta, estado y revocación.
+- `private.paired_devices`: clave pública ECDSA P-256 en formato SPKI, huella SHA-256, etiqueta, estado y revocación.
 - `private.device_request_nonces`: hashes de nonces únicos asociados al dispositivo para bloquear repeticiones.
 - Las tres tablas tienen RLS activado.
 - No hay permisos SELECT para `anon` ni `authenticated`; el acceso de backend se limita a `service_role`.
 - Se verificaron índices, restricciones de longitud/formato y relación compuesta dispositivo-propietario.
-- No se crearon funciones SECURITY DEFINER ni endpoints remotos en esta etapa.
+- Se creó `public.ia_personal_consume_device_pairing`, `SECURITY INVOKER`, con `search_path` vacío y ejecución solo para `service_role`; consume el código y registra el dispositivo en una sola transacción. No se creó ningún endpoint remoto ni se habilitaron órdenes.
 
 Verificación posterior a la migración:
 - RLS habilitado en las tres tablas.
@@ -45,10 +45,10 @@ Verificación posterior a la migración:
 ## Próximos pasos
 
 1. Definir y revisar el contrato de API y el modelo de amenazas.
-2. Implementar la emisión del código temporal desde la web autenticada y su consumo atómico desde el Android.
+2. Implementar la emisión del código temporal desde la web autenticada y el endpoint de intercambio Android que llame a la operación atómica.
 3. Implementar claves Android Keystore y firma de solicitudes.
 4. Implementar revocación y validación de nonces en backend.
-5. Probar el flujo completo con una sesión real y el Motorola antes de habilitar órdenes remotas.
+5. Probar el flujo completo con una sesión real y el Motorola; después, recién diseñar y probar órdenes firmadas de bajo riesgo.
 
 ## Límites operativos
 
