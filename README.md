@@ -260,3 +260,13 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Permisos verificados para las nuevas RPC: `anon` sin EXECUTE, `authenticated` habilitado; funciones `SECURITY INVOKER`.
 - Commits: migración respuestas `4c5d62a10495df15145be7c394bb6a3ded31064b`; API `d42e548c3a3b1d2d950eb0a5e4d03d8edda26f2e`; migración memorias `bf4a924d89f0e9971650285bf14686d15cd9ae64`.
 - Verificación de código activo: API v37 comparada con el archivo GitHub y coincide. Pendiente: prueba de extremo a extremo con sesión real y prueba visual/física en el Motorola; no se alteraron conversaciones ni recuerdos reales durante esta revisión.
+
+
+## Reintentos idempotentes de cambios de estado de tareas — 17-12-2026
+- Se detectó que la ruta REST `POST /tasks/:id/status` seguía llamando a la sobrecarga antigua de cuatro argumentos, sin clave de idempotencia, aunque los cambios de estado originados desde herramientas del chat ya usaban la versión de cinco argumentos.
+- API v38 valida `request_id` cuando se proporciona y pasa `p_request_id` a `ia_personal_set_task_status`. Se mantiene compatibilidad con clientes antiguos que no envían clave.
+- PWA v31 agrega `taskStatusOnce`: conserva la clave UUID en `sessionStorage` antes del envío, reutiliza la misma clave al reintentar el mismo cambio y la elimina solo después de una respuesta exitosa. Se conectaron los cuatro botones de pausar/reanudar/completar de las listas de tareas y proyectos.
+- Verificación posterior al despliegue: API v38 activa, `verify_jwt=true`, SHA-256 `b2b2d38b274f17f552c9f12bbd87c6b1bc33607432a098547234d6bed09b1bbd`; PWA v31 activa, `verify_jwt=false`, SHA-256 `f7cd2753eb1e3713e47ca65f7888e1457efb174081b4b434c901e5eb2ee1ddbf`. Ambas fuentes activas coinciden exactamente con GitHub.
+- La base confirma las sobrecargas de cuatro y cinco argumentos; ambas son `SECURITY INVOKER`, `anon` no tiene EXECUTE y `authenticated` sí. No se modificaron tareas reales ni se ejecutó una prueba con sesión de usuario.
+- Commits API `bd7937e378e32d5b46faba6009f94703cfe0756d` y PWA `fb56ce2c65a82531fe32bd804ab9fdc97ba4566a`.
+- Pendiente: pruebas de extremo a extremo con sesión autenticada y verificación visual/física en Chrome y Motorola.
