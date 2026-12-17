@@ -315,3 +315,5 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Las RPC revisadas usan `search_path` vacío y no conceden EXECUTE a `anon`. Las cuatro RPC de creación idempotente usan `SECURITY DEFINER` con `auth.uid()` y tabla privada; el resto de las operaciones revisadas usa `SECURITY INVOKER`.
 - API v41 y PWA v31 activas; fuentes activas verificadas idénticas a GitHub. No se alteraron recuerdos, conversaciones, proyectos ni tareas reales.
 - Alcance completado: auditoría estática de las rutas y funciones de mutación conocidas. Pendiente: pruebas HTTP autenticadas, dos cuentas para aislamiento, Chrome y Motorola; también definir y probar la retención de claves antes de activar el trabajador.
+
+- Verificación adicional del canal Android: `ia_personal_enqueue_device_command_for_conversation` es `SECURITY INVOKER`, no permite EXECUTE a `anon` ni `authenticated` y solo permite `service_role`. La función valida propiedad de conversación y dispositivo, lista permitida de comandos, vencimiento y coincidencia del contenido al reutilizar la clave.
