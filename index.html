@@ -69,8 +69,16 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 <div class="actions"><button id="createProject" type="button">＋ Crear proyecto</button></div><div id="projectError" class="error"></div>
 <h2 style="font-size:17px;margin:22px 0 8px">Tus proyectos</h2><div id="projectList" class="task-list"></div>
 <div id="projectDetail" class="panel hidden" style="margin-top:18px;background:#101d2d"><div class="section-heading"><div><h2 id="projectDetailName" style="margin:0;font-size:20px"></h2><p id="projectDetailDescription"></p></div><button id="projectBack" class="secondary">Volver</button></div>
-<p id="projectCurrentState" style="white-space:pre-wrap;margin-top:16px"></p><p id="projectNextStep" style="white-space:pre-wrap"></p>
 <div class="actions"><button id="workOnProject">Trabajar en este proyecto</button></div>
+<h3 style="font-size:15px;margin:22px 0 8px">Plan de trabajo</h3>
+<div class="field"><label for="projectStateInput">Situación actual</label><textarea id="projectStateInput" maxlength="4000" rows="3" placeholder="Qué está hecho y en qué estado estamos…"></textarea></div>
+<div class="field"><label for="projectNextInput">Próximo paso</label><textarea id="projectNextInput" maxlength="2000" rows="2" placeholder="La siguiente acción concreta…"></textarea></div>
+<div class="actions"><button id="saveProjectPlan" type="button">Guardar plan</button></div>
+<h3 style="font-size:15px;margin:22px 0 8px">Tareas de este proyecto</h3>
+<div class="field"><input id="projectTaskTitle" maxlength="160" placeholder="Nueva tarea del proyecto"></div>
+<div class="field"><textarea id="projectTaskDescription" maxlength="4000" rows="2" placeholder="Detalle de la tarea (opcional)"></textarea></div>
+<div class="actions"><button id="addProjectTask" type="button">＋ Agregar tarea</button></div>
+<div id="projectTaskList" class="task-list"></div>
 <h3 style="font-size:15px;margin:22px 0 8px">Memoria del proyecto</h3><div id="projectMemoryList"></div>
 <h3 style="font-size:15px;margin:22px 0 8px">Últimos movimientos</h3><div id="projectEventList"></div>
 </div></div></section>
@@ -167,8 +175,9 @@ async function openProject(id){
  try{
   const d=await api('/projects/'+id+'/context');const ctx=d.context||{};
   const p=ctx.project||activeProject;
-  $('projectCurrentState').textContent='Situación actual: '+(p.current_state||'Todavía no registrada.');
-  $('projectNextStep').textContent='Próximo paso: '+(p.next_step||'Pendiente de definir.');
+  $('projectStateInput').value=p.current_state||'';
+  $('projectNextInput').value=p.next_step||'';
+  renderProjectTasks(ctx.tasks||[]);
   (ctx.memory||[]).forEach(m=>{const row=document.createElement('div');row.className='chatitem';row.style.whiteSpace='normal';row.style.marginTop='7px';
    const h=document.createElement('strong');h.textContent=m.title+' · '+m.type;
    const body=document.createElement('p');body.textContent=m.content;
@@ -185,6 +194,39 @@ async function openProject(id){
   if(!(ctx.recent_events||[]).length){const p0=document.createElement('p');p0.textContent='Todavía no hay movimientos registrados.';$('projectEventList').append(p0)}
  }catch(e){err('projectError',e.message)}
 }
+function renderProjectTasks(tasks){
+ const list=$('projectTaskList');list.replaceChildren();
+ const states={pending:'Pendiente',in_progress:'En marcha',paused:'Pausada',completed:'Completada',cancelled:'Cancelada'};
+ (tasks||[]).forEach(t=>{
+  const row=document.createElement('div');row.className='chatitem';row.style.whiteSpace='normal';row.style.marginTop='7px';
+  const title=document.createElement('strong');title.textContent=t.title;
+  const desc=document.createElement('p');desc.textContent=t.description||'';
+  const meta=document.createElement('p');meta.style.fontSize='11px';meta.textContent=(states[t.status]||t.status)+' · Prioridad '+t.priority+'/5';
+  row.append(title,desc,meta);
+  if(!['completed','cancelled'].includes(t.status)){
+   const actions=document.createElement('div');actions.className='actions';
+   const next=t.status==='in_progress'?'paused':t.status==='paused'?'pending':'in_progress';
+   const toggle=document.createElement('button');toggle.className='secondary';toggle.textContent=t.status==='in_progress'?'Pausar':t.status==='paused'?'Reanudar':'Iniciar';
+   toggle.onclick=async()=>{toggle.disabled=true;try{await api('/tasks/'+t.id+'/status','POST',{status:next,note:'Actualizada desde el proyecto'});await openProject(activeProject.id)}catch(e){err('projectError',e.message)}finally{toggle.disabled=false}};
+   const done=document.createElement('button');done.className='secondary';done.textContent='Completar';
+   done.onclick=async()=>{done.disabled=true;try{await api('/tasks/'+t.id+'/status','POST',{status:'completed',note:'Completada desde el proyecto'});await openProject(activeProject.id)}catch(e){err('projectError',e.message)}finally{done.disabled=false}};
+   actions.append(toggle,done);row.append(actions);
+  }
+  list.append(row);
+ });
+ if(!(tasks||[]).length){const empty=document.createElement('p');empty.textContent='Todavía no hay tareas para este proyecto.';list.append(empty)}
+}
+$('saveProjectPlan').onclick=async()=>{
+ if(!activeProject)return;const btn=$('saveProjectPlan');btn.disabled=true;err('projectError','');
+ try{await api('/projects/'+activeProject.id+'/plan','POST',{current_state:$('projectStateInput').value.trim(),next_step:$('projectNextInput').value.trim()});await loadProjects();activeProject=projects.find(p=>p.id===activeProject.id)||activeProject;err('projectError','Plan guardado.')}
+ catch(e){err('projectError',e.message)}finally{btn.disabled=false}
+};
+$('addProjectTask').onclick=async()=>{
+ if(!activeProject)return;const title=$('projectTaskTitle').value.trim();if(!title){err('projectError','Escribí el nombre de la tarea.');return}
+ const btn=$('addProjectTask');btn.disabled=true;err('projectError','');
+ try{await api('/projects/'+activeProject.id+'/tasks','POST',{title,description:$('projectTaskDescription').value.trim()});$('projectTaskTitle').value='';$('projectTaskDescription').value='';await openProject(activeProject.id)}
+ catch(e){err('projectError',e.message)}finally{btn.disabled=false}
+};
 $('projectBack').onclick=()=>{$('projectDetail').classList.add('hidden');activeProject=null};
 $('refreshProjects').onclick=loadProjects;
 $('createProject').onclick=async()=>{
