@@ -389,6 +389,9 @@ Deno.serve(async (req: Request) => {
       if (!messages.length || messages[messages.length - 1].role !== "user") {
         return reply(400, { error: "last_message_must_be_user" });
       }
+      const latestUserMessage = [...(history ?? [])].reverse().find((m: {id?:string;role:string}) => m.role === "user");
+      const actionRequestId = typeof latestUserMessage?.id === "string" && validUuid(latestUserMessage.id)
+        ? latestUserMessage.id : null;
       const model = Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-20b";
       const projectContext = persistentContext.project_context ?? null;
       const project = projectContext?.project ?? null;
@@ -539,6 +542,7 @@ Deno.serve(async (req: Request) => {
             if (!activeDevices.length) throw new Error("No hay un teléfono activo vinculado. Primero vinculá tu Motorola desde la sección Teléfono.");
             if (activeDevices.length > 1) throw new Error("Hay más de un teléfono activo. Elegí el dispositivo desde la sección Teléfono para enviar la orden.");
             const device = activeDevices[0];
+            if (!actionRequestId) throw new Error("No pude identificar el mensaje que originó la orden. No la envié.");
             const expiresAt = new Date(Date.now() + 120_000).toISOString();
             const { data: queued, error: queueError } = await adminClient.rpc(
               "ia_personal_enqueue_device_command_for_conversation",
@@ -549,7 +553,7 @@ Deno.serve(async (req: Request) => {
                 p_command_type: commandType,
                 p_payload: payload,
                 p_expires_at: expiresAt,
-                p_idempotency_key: crypto.randomUUID(),
+                p_idempotency_key: actionRequestId,
               },
             );
             if (queueError) throw new Error("No se pudo guardar la orden segura para el teléfono.");
@@ -565,10 +569,12 @@ Deno.serve(async (req: Request) => {
             };
           } else {
             if (!project || !explicitProjectAction) throw new Error("No hay una orden explícita para modificar un proyecto activo.");
+            if (!actionRequestId) throw new Error("No pude identificar el mensaje que originó el cambio. No modifiqué el proyecto.");
             if (call.function?.name === "create_project_task") {
             if (!/\b(agreg[aá]|cre[aá]|registr[aá]|añad[ií]|sum[aá]|incorpor[aá])\b/i.test(actionText) || !/\b(tarea|pendiente|actividad)\b/i.test(actionText)) throw new Error("El último mensaje no autoriza crear una tarea.");
             if (typeof args.title !== "string" || !args.title.trim() || args.title.length > 160) throw new Error("El título de la tarea no es válido.");
-            const { data, error } = await supabase.rpc("ia_personal_create_project_task", {
+            const { data, error } = await supabase.rpc("ia_personal_create_project_task_idempotent", {
+              p_request_id: actionRequestId,
               p_project_id: project.id, p_title: args.title.trim(),
               p_description: typeof args.description === "string" ? args.description.slice(0,4000) : "",
               p_priority: Number.isInteger(args.priority) && args.priority >= 1 && args.priority <= 5 ? args.priority : 3,
@@ -583,16 +589,19 @@ Deno.serve(async (req: Request) => {
             if (currentState === String(project.current_state ?? "") && nextStep === String(project.next_step ?? "")) throw new Error("No hay cambios concretos para guardar en el plan.");
             const { data, error } = await supabase.rpc("ia_personal_update_project_plan", {
               p_project_id: project.id, p_current_state: currentState, p_next_step: nextStep,
+              p_request_id: actionRequestId,
             });
             if (error) throw error;
             toolResult = { ok: true, action: "project_plan_updated", plan: data?.[0] ?? null };
           } else if (call.function?.name === "update_project_task_status") {
             if (!/\b(complet[aá]|paus[aá]|inici[aá]|rean[uú]d[aá]|retom[aá])\b/i.test(actionText) || !/\b(tarea|pendiente)\b/i.test(actionText)) throw new Error("El último mensaje no autoriza cambiar el estado de una tarea.");
-            if (typeof args.task_id !== "string" || !projectTasks.some((t: any) => t.id === args.task_id)) throw new Error("La tarea no pertenece al proyecto activo o no está en el contexto.");
+            const targetTask = typeof args.task_id === "string" ? projectTasks.find((t: any) => t.id === args.task_id) : null;
+            if (!targetTask) throw new Error("La tarea no pertenece al proyecto activo o no está en el contexto.");
             if (!["pending","in_progress","paused","completed"].includes(args.status)) throw new Error("Estado de tarea no permitido.");
             const { data, error } = await supabase.rpc("ia_personal_set_task_status", {
               p_task_id: args.task_id, p_status: args.status,
               p_note: typeof args.note === "string" ? args.note.slice(0,500) : "Actualizada desde el chat del proyecto",
+              p_expected_status: targetTask.status,
             });
             if (error) throw error;
             toolResult = { ok: true, action: "task_status_updated", task: data?.[0] ?? null };
