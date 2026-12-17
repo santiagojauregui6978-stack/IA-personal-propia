@@ -137,10 +137,10 @@ async function loadProjects(){
   for(const seed of defaults){
    const project=projects.find(p=>p.slug===seed.slug);if(!project)continue;
    const context=await api('/projects/'+project.id+'/context');
-   if((context.context?.memory||[]).length===0){
-    for(const memory of seed.memories){
-     await api('/projects/'+project.id+'/memory','POST',{...memory,evidence:memory.evidence,source:'historial inicial del proyecto',confidence:5,verification_status:'confirmed'});
-    }
+   const savedMemories=context.context?.memory||[];
+   for(const memory of seed.memories){
+    if(savedMemories.some(saved=>saved.title===memory.title))continue;
+    await api('/projects/'+project.id+'/memory','POST',{...memory,evidence:memory.evidence,source:'historial inicial del proyecto',confidence:5,verification_status:'confirmed'});
    }
   }
   renderProjects();
