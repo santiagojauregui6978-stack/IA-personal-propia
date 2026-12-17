@@ -86,6 +86,7 @@ Deno.serve(async (req: Request) => {
   if (declaredLength > 8192) return response(413, { error: "request_too_large" }, origin);
   const body = new Uint8Array(await req.arrayBuffer());
   if (body.length > 8192) return response(413, { error: "request_too_large" }, origin);
+  if (body.length !== 0) return response(400, { error: "body_not_allowed" }, origin);
 
   const nonceBytes = decodeBase64Url(nonceText);
   const signatureBytes = decodeBase64Url(signatureText);
