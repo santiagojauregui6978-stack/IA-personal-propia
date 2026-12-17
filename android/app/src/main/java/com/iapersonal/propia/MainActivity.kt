@@ -344,9 +344,17 @@ class MainActivity : Activity() {
         val type = command.optString("command_type")
         val payload = command.optJSONObject("payload") ?: JSONObject()
         if (!commandId.matches(Regex("^[0-9a-fA-F-]{36}$")) ||
-            !leaseToken.matches(Regex("^[0-9a-fA-F-]{36}$")) ||
-            !isAllowedCommand(type, payload)) {
-            status.text = "El servidor devolvió una orden no permitida. No se ejecutó."
+            !leaseToken.matches(Regex("^[0-9a-fA-F-]{36}$"))) {
+            status.text = "El servidor devolvió una orden con identificadores inválidos. No se ejecutó."
+            return
+        }
+        if (!isAllowedCommand(type, payload)) {
+            status.text = "El servidor devolvió una orden no permitida. No se ejecutó; se notificará el rechazo."
+            updateCommandState(
+                deviceId, commandId, leaseToken, "rejected",
+                "client_rejected_unsupported_command",
+                "La app Android bloqueó una orden fuera de la lista permitida."
+            )
             return
         }
 
