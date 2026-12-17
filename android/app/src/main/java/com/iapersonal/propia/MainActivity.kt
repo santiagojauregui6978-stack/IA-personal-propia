@@ -35,11 +35,14 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var pairingCode: EditText
     private lateinit var pairButton: Button
+    private lateinit var verifyButton: Button
 
     companion object {
         private const val KEY_ALIAS = "ia_personal_device_signing_v1"
         private const val ENROLL_URL =
             "https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-device-enroll"
+        private const val DEVICE_AUTH_URL =
+            "https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-device-auth/verify"
         // Clave publicable del proyecto. No es una clave secreta ni permite saltar RLS.
         private const val SUPABASE_PUBLISHABLE_KEY =
             "sb_publishable_ZjXRaBQQ-jRr8rZwYF-R1A_4e0-KsXL"
@@ -120,6 +123,15 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         root.addView(pairButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 8 })
+        verifyButton = Button(this).apply {
+            text = "Verificar identidad del teléfono"
+            isAllCaps = false
+            setOnClickListener { verifyDeviceIdentity() }
+        }
+        root.addView(verifyButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = 18 })
@@ -219,6 +231,72 @@ class MainActivity : Activity() {
                 status.text = message
                 pairButton.isEnabled = true
                 if (success) pairingCode.setText("")
+            }
+        }.start()
+    }
+
+    private fun verifyDeviceIdentity() {
+        val deviceId = getSharedPreferences("ia_personal", MODE_PRIVATE)
+            .getString("paired_device_id", null)
+        if (deviceId.isNullOrBlank()) {
+            status.text = "Primero vinculá este teléfono desde la sección Teléfono de la web."
+            return
+        }
+
+        verifyButton.isEnabled = false
+        status.text = "Verificando la identidad criptográfica del teléfono…"
+        Thread {
+            var message = "No se pudo verificar la identidad del teléfono."
+            try {
+                val signed = DeviceRequestSigner.sign(
+                    deviceId = deviceId,
+                    method = "POST",
+                    pathAndQuery = "/verify",
+                    timestampSeconds = System.currentTimeMillis() / 1000L,
+                    body = ByteArray(0)
+                )
+                val connection = (URL(DEVICE_AUTH_URL).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    doOutput = true
+                    setFixedLengthStreamingMode(0)
+                    setRequestProperty("X-IA-Device-Id", signed.deviceId)
+                    setRequestProperty("X-IA-Timestamp", signed.timestamp)
+                    setRequestProperty("X-IA-Nonce", signed.nonce)
+                    setRequestProperty("X-IA-Signature", signed.signature)
+                    setRequestProperty("Accept", "application/json")
+                }
+                try {
+                    connection.outputStream.use { }
+                    val responseCode = connection.responseCode
+                    val stream = if (responseCode in 200..299) {
+                        connection.inputStream
+                    } else {
+                        connection.errorStream
+                    }
+                    val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
+                    val response = JSONObject(responseText)
+                    message = if (responseCode == 200 && response.optBoolean("authenticated")) {
+                        "Identidad verificada por el servidor. El teléfono sigue sin recibir órdenes remotas."
+                    } else {
+                        when (response.optString("error")) {
+                            "request_expired" -> "La solicitud venció. Volvé a verificar."
+                            "request_replayed" -> "La solicitud ya fue utilizada. Volvé a verificar."
+                            "device_not_active" -> "Este teléfono fue desvinculado o no está activo."
+                            "invalid_device_signature" -> "El servidor no pudo validar la firma del teléfono."
+                            else -> "No se pudo verificar. Revisá el vínculo y la conexión."
+                        }
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (_: Exception) {
+                message = "No se pudo verificar la identidad. Revisá Internet e intentá nuevamente."
+            }
+            runOnUiThread {
+                status.text = message
+                verifyButton.isEnabled = true
             }
         }.start()
     }
