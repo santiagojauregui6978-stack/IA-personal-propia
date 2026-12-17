@@ -58,7 +58,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST" && req.method !== "GET") return response(405, { error: "method_not_allowed" }, origin);
 
   const url = new URL(req.url);
-  const statusMatch = url.pathname.match(/commands\\/([0-9a-f-]{36})$/i);
+  const statusMatch = url.pathname.match(/commands\/([0-9a-f-]{36})$/i);
   const isCreate = req.method === "POST" && url.pathname.endsWith("/ia-device-command-admin/commands");
   const isStatus = req.method === "GET" && statusMatch && UUID.test(statusMatch[1]);
   if (url.search || (!isCreate && !isStatus)) return response(404, { error: "not_found" }, origin);
