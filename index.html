@@ -102,7 +102,22 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 </div>
 <h2 style="font-size:17px;margin:22px 0 8px">Dispositivos vinculados</h2>
 <div id="deviceList" class="task-list"><p>Tocá Actualizar para consultar tus dispositivos.</p></div>
-<p class="note">La vinculación registra una clave segura del teléfono. Todavía no habilita órdenes remotas ni acceso a tus aplicaciones.</p>
+<p class="note">La vinculación registra una clave segura del teléfono. Las órdenes remotas disponibles en esta etapa son limitadas y siempre requieren confirmación en el Motorola.</p>
+<div class="panel" style="margin-top:16px;background:#101d2d">
+<h2 style="font-size:17px;margin:0 0 8px">Enviar una acción de prueba</h2>
+<p class="note">Elegí un teléfono activo y una acción. La aplicación Android debe estar abierta; allí tendrás que autorizar o rechazar la orden.</p>
+<label for="commandDevice">Teléfono activo</label>
+<select id="commandDevice" style="width:100%;padding:12px;border-radius:10px;margin:8px 0 12px;background:#0b1421;color:#fff;border:1px solid #334155"><option value="">Primero vinculá y actualizá los dispositivos</option></select>
+<div class="actions" style="flex-wrap:wrap">
+<button type="button" data-device-command="open_app" data-package="com.whatsapp">Abrir WhatsApp</button>
+<button type="button" data-device-command="open_app" data-package="com.android.chrome" class="secondary">Abrir Chrome</button>
+<button type="button" data-device-command="open_camera" class="secondary">Cámara</button>
+<button type="button" data-device-command="open_settings" data-screen="bluetooth" class="secondary">Bluetooth</button>
+<button type="button" data-device-command="open_settings" data-screen="general" class="secondary">Ajustes</button>
+<button type="button" data-device-command="open_alarms" class="secondary">Alarmas</button>
+</div>
+<p id="commandStatus" class="note" aria-live="polite" style="margin-top:10px"></p>
+</div>
 </div></section>
 </section>
 </main><div class="status">IA Personal · Motor Groq gratuito · Conversaciones privadas</div></div>
@@ -112,6 +127,7 @@ const SUPABASE_URL='https://nyoaaaapshdptqiwjtpv.supabase.co';
 const SUPABASE_KEY='sb_publishable_ZjXRaBQQ-jRr8rZwYF-R1A_4e0-KsXL';
 const API=SUPABASE_URL+'/functions/v1/ia-personal-api';
 const DEVICE_ADMIN=SUPABASE_URL+'/functions/v1/ia-device-pairing-admin';
+const DEVICE_COMMAND_ADMIN=SUPABASE_URL+'/functions/v1/ia-device-command-admin';
 const sb=createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
 let current=null, conversations=[], projects=[], activeProject=null, latestPairingCode='';
@@ -270,6 +286,27 @@ $('workOnProject').onclick=async()=>{
  try{const made=await api('/conversations','POST',{title:activeProject.name,project_id:activeProject.id});if(made.conversation){conversations.unshift(made.conversation);renderConversations();await openConversation(made.conversation.id);showScreen('chat')}}
  catch(e){err('projectError',e.message)}finally{$('workOnProject').disabled=false}
 };
+async function sendDeviceCommand(commandType,payload){
+ const deviceId=$('commandDevice').value;
+ if(!deviceId){err('commandStatus','Primero vinculá y seleccioná un teléfono activo.');return}
+ const buttonStatus=$('commandStatus');
+ buttonStatus.textContent='Enviando orden segura…';
+ const buttons=[...document.querySelectorAll('[data-device-command]')];
+ buttons.forEach(b=>b.disabled=true);
+ try{
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)throw new Error('La sesión venció. Volvé a iniciar sesión.');
+  const res=await fetch(DEVICE_COMMAND_ADMIN+'/commands',{
+   method:'POST',
+   headers:{'Authorization':'Bearer '+session.access_token,'apikey':SUPABASE_KEY,'Content-Type':'application/json'},
+   body:JSON.stringify({device_id:deviceId,command_type:commandType,payload,idempotency_key:crypto.randomUUID()})
+  });
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(data.error||'No se pudo enviar la orden.');
+  buttonStatus.textContent='Orden enviada. Abrí IA Personal en el Motorola y tocá «Buscar órdenes pendientes». Allí podrás autorizarla o rechazarla. Vence en 2 minutos.';
+ }catch(e){buttonStatus.textContent=e.message||'No se pudo enviar la orden.'}
+ finally{buttons.forEach(b=>b.disabled=false)}
+}
 async function loadDevices(){
  const list=$('deviceList');
  list.replaceChildren();
@@ -277,6 +314,16 @@ async function loadDevices(){
  try{
   const data=await deviceApi('/devices');
   const devices=data.devices||[];
+  const selector=$('commandDevice');
+  if(selector){
+   selector.replaceChildren();
+   const activeDevices=devices.filter(d=>d.status==='active');
+   if(!activeDevices.length){
+    const option=document.createElement('option');option.value='';option.textContent='No hay teléfonos activos';selector.append(option);
+   }else{
+    activeDevices.forEach(device=>{const option=document.createElement('option');option.value=device.id;option.textContent=device.device_label||'Android';selector.append(option)});
+   }
+  }
   devices.forEach(device=>{
    const row=document.createElement('div');
    row.className='chatitem';
@@ -350,6 +397,15 @@ $('copyPairingCode').onclick=async()=>{
  }
 };
 $('refreshDevices').onclick=loadDevices;
+document.querySelectorAll('[data-device-command]').forEach(button=>{
+ button.addEventListener('click',()=>{
+  const type=button.dataset.deviceCommand;
+  let payload={};
+  if(type==='open_app')payload={package:button.dataset.package};
+  if(type==='open_settings')payload={screen:button.dataset.screen};
+  sendDeviceCommand(type,payload);
+ });
+});
 
 async function loadTasks(){
  try{const d=await api('/tasks');const list=$('taskList');list.replaceChildren();
