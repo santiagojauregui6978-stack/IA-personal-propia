@@ -280,7 +280,10 @@ Deno.serve(async (req: Request) => {
         p_note: typeof body.note === "string" ? body.note : "",
         p_expected_status: body.expected_status,
       });
-      if (error) return reply(400, { error: "request_failed", detail: error.message });
+      if (error) {
+        if (error.code === "40001") return reply(409, { error: "task_status_conflict", detail: "La tarea cambió desde la última actualización. Actualizá la lista e intentá de nuevo." });
+        return reply(400, { error: "request_failed", detail: error.message });
+      }
       return reply(200, { task: data?.[0] ?? null });
     }
     if (req.method === "GET" && path === "/memory-proposals") {
