@@ -325,6 +325,10 @@ Deno.serve(async (req: Request) => {
       if (req.method !== "POST") return reply(405, { error: "method_not_allowed" });
       const body = await req.json().catch(() => ({}));
       if (typeof body.content !== "string") return reply(400, { error: "content_required" });
+      if (body.content.length > 6000) return reply(413, {
+        error: "message_too_long",
+        message: "El mensaje supera el máximo de 6.000 caracteres. Dividilo en varios mensajes para conservar todo el contenido."
+      });
       const { data, error } = await supabase.rpc("ia_personal_add_user_message", {
         p_conversation_id: parts[1], p_content: body.content,
       });
