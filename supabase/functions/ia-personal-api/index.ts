@@ -327,9 +327,14 @@ Deno.serve(async (req: Request) => {
         error: "message_too_long",
         message: "El mensaje supera el máximo de 6.000 caracteres. Dividilo en varios mensajes para conservar todo el contenido."
       });
-      const { data, error } = await supabase.rpc("ia_personal_add_user_message", {
+      const messageArgs: Record<string, unknown> = {
         p_conversation_id: parts[1], p_content: body.content,
-      });
+      };
+      if (body.request_id !== undefined) {
+        if (!validUuid(body.request_id)) return reply(400, { error: "invalid_request_id", message: "La clave de solicitud no es válida." });
+        messageArgs.p_request_id = body.request_id;
+      }
+      const { data, error } = await supabase.rpc("ia_personal_add_user_message", messageArgs);
       if (error) return reply(400, { error: "request_failed", detail: error.message });
       return reply(201, { message: data?.[0] ?? null });
     }
