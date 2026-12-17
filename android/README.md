@@ -9,7 +9,7 @@ Primera base nativa para el Motorola Edge 60 Fusion y otros teléfonos Android c
 - Pantalla manual de pruebas; todavía no recibe órdenes externas.
 - Lista cerrada de destinos. No acepta órdenes externas ni intents arbitrarios.
 - No solicita permisos de micrófono, contactos, archivos, accesibilidad ni administración del dispositivo.
-- No incluye acceso a Internet ni conexión al backend todavía.
+- Usa Internet solo para enviar el código temporal y la clave pública al endpoint de emparejamiento HTTPS. No tiene servicio de fondo ni recibe órdenes remotas.
 
 ## Cómo abrir el proyecto
 
