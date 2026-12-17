@@ -149,10 +149,10 @@ Verificación:
 
 ## Próximos pasos
 
-1. Completar la revisión estática de emparejamiento, firma, consulta manual y cambios de estado.
-2. Revisar el flujo web de emisión/listado/revocación y ejecutar pruebas no destructivas.
-3. Generar una compilación Android final después de cerrar cualquier corrección de código.
-4. Instalarla y probar el primer emparejamiento en el Motorola, sin compartir contraseñas ni códigos de autenticación.
+1. Revisión estática de cliente, firma, endpoints, interfaz web, manifiesto, índices y restricciones: completada; las precisiones quedaron documentadas.
+2. Evaluar controles antiabuso para el endpoint público de inscripción y una limpieza prudente de sesiones de vínculo antiguas, sin activar cron ni servicios pagos.
+3. Si esa revisión no requiere cambios Kotlin, conservar la compilación Android exitosa del commit `5dfd8f7`; si se modifica el cliente, generar y verificar una compilación nueva.
+4. Instalar la compilación elegida y probar el primer emparejamiento en el Motorola, sin compartir contraseñas ni códigos de autenticación.
 5. Probar verificación de identidad, consulta manual, autorización, rechazo y revocación; mantener el sondeo manual y la confirmación local.
 
 ## Límites operativos
