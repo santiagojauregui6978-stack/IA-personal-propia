@@ -17,7 +17,7 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 .composer{display:flex;gap:8px;align-items:flex-end}.composer textarea{min-height:50px;max-height:120px;resize:vertical}.composer button{min-width:52px;padding:14px}.status{font-size:12px;color:var(--muted);text-align:center;padding:12px 0 18px}
 @media(min-width:600px){.wrap{padding-left:24px;padding-right:24px}.panel{padding:24px}}
 
-.mainnav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#101d2d;border:1px solid var(--line);padding:6px;border-radius:16px;margin:0 0 14px;position:sticky;top:0;z-index:5}
+.mainnav{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;background:#101d2d;border:1px solid var(--line);padding:6px;border-radius:16px;margin:0 0 14px;position:sticky;top:0;z-index:5}
 .navbtn{background:transparent;color:var(--muted);padding:11px 5px;border-radius:11px;font-size:13px}
 .navbtn.active{background:#28483f;color:#d8fff0}
 .screen{animation:appear .18s ease}
@@ -52,6 +52,7 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 <button class="navbtn" data-screen="history">Historial</button>
 <button class="navbtn" data-screen="tasks">Tareas</button>
 <button class="navbtn" data-screen="memories">Memorias</button>
+ <button class="navbtn" data-screen="files">Archivos</button>
 </nav>
 <section id="screen-chat" class="screen">
 <div class="panel chatpanel"><div class="chathead"><div><strong id="chatTitle">Tu asistente</strong><p id="chatSubtitle">Tu espacio privado, siempre a mano.</p></div><button id="newChat">＋ Nuevo</button></div>
@@ -178,6 +179,9 @@ function setResponseMode(mode){responseMode=mode;localStorage.setItem('ia-respon
 $('modeWrite').onclick=()=>setResponseMode('write');$('modeSpeak').onclick=()=>setResponseMode('speak');$('modeAuto').onclick=()=>setResponseMode('auto');setResponseMode(responseMode);
 $('send').onclick=async()=>{const content=$('message').value.trim();if(!content)return;if(!current){err('chatError','Creá una conversación primero.');return}$('send').disabled=true;err('chatError','');$('message').value='';addBubble('user',content);const cameFromVoice=lastMessageWasVoice;lastMessageWasVoice=false;try{await api('/conversations/'+current+'/messages','POST',{content});const result=await api('/conversations/'+current+'/chat','POST',{});addBubble('assistant',result.reply);if(result.memory_proposals_created>0){await loadMemoryProposals()}if(result.summary_updated){await loadConversationSummary(current)}const shouldSpeak=responseMode==='speak'||(responseMode==='auto'&&cameFromVoice);if(shouldSpeak)speakReply(result.reply)}catch(e){err('chatError',e.message)}finally{$('send').disabled=false}};
 $('message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('send').click()}});
+function safeFileName(value){return String(value||'archivo').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,70)||'archivo'}
+$('downloadFile').onclick=()=>{const raw=$('fileContent').value;if(!raw.trim()){err('fileStatus','Primero escribí o pegá el contenido del archivo.');return}const format=$('fileFormat').value;const extensions={csv:'csv',md:'md',txt:'txt'};const mime={csv:'text/csv;charset=utf-8',md:'text/markdown;charset=utf-8',txt:'text/plain;charset=utf-8'};const body=format==='csv'?'\\uFEFF'+raw.replace(/\\r?\\n/g,'\\r\\n'):raw;const blob=new Blob([body],{type:mime[format]});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=safeFileName($('fileName').value)+'.'+extensions[format];document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);err('fileStatus','Archivo preparado para descargar. Revisá la carpeta Descargas del teléfono.')};
+$('clearFile').onclick=()=>{$('fileName').value='mi-documento';$('fileContent').value='';err('fileStatus','')};
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').classList.remove('hidden')});
 $('install').onclick=async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$('install').classList.add('hidden')};
