@@ -20,11 +20,17 @@ La versión de GitHub Pages es el primer prototipo estático y no es la aplicaci
 - Límite de consumo del chat: 20 solicitudes por propietario por ventana fija de 60 segundos; ante fallo del control de límite, el backend bloquea la solicitud.
 
 ## Estado técnico
-- PWA privada: función `ia-personal-web` versión 14 activa.
+- PWA privada: función `ia-personal-web` versión 15 activa. Se corrigieron las rutas del manifiesto, icono y trabajador de servicio para que apunten a las rutas reales de Supabase.
 - API privada: función `ia-personal-api` versión 25 activa y con JWT obligatorio.
 - La clave de Groq se mantiene como secreto de servidor `GROQ_API_KEY`; no se incluye en el navegador ni en el repositorio.
 - No se configuró una tarjeta ni facturación de pago para este proyecto.
 - El trabajador autónomo en segundo plano todavía no está activado. El cron permanece pausado hasta completar las pruebas y autorizar expresamente su activación.
+
+## Corrección de instalación PWA — 17-12-2026
+- Se detectó que el HTML conservaba rutas relativas antiguas para el manifiesto, el icono y el trabajador de servicio, aunque el servidor ya entregaba esos recursos mediante parámetros `manifest`, `icon` y `sw`.
+- Se corrigieron las tres rutas en `index.html` y en la función privada desplegada.
+- La versión 15 quedó activa. Se recuperó su fuente y se verificó que el HTML desplegado coincide exactamente con `index.html` de GitHub y que ya no contiene las rutas relativas anteriores.
+- La comprobación fue estática de la fuente desplegada; todavía falta probar instalación, manifiesto y trabajador de servicio en un navegador real.
 
 ## Registro y aislamiento de cuentas
 - La interfaz web todavía muestra el botón «Crear mi cuenta» y llama a Supabase Auth `signUp`.
