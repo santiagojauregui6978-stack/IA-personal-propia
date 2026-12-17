@@ -303,3 +303,15 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - API v41 activa con `verify_jwt=true`. SHA-256: `1aee5ce54af47356b4489d4b0e6ae0ff6853336a8a1b64009e44778bf8a3a6ef`. Fuente activa comprobada idéntica a GitHub; commit `45bd9bf21f50c00c121447e8261db0ada0f36e29`.
 - Verificación estática: cero validadores permisivos restantes; cinco validaciones antes permisivas fueron reemplazadas. El validador común está declarado antes de `Deno.serve`.
 - No se modificaron datos de usuario. Pendiente: pruebas HTTP autenticadas con claves válidas e inválidas desde Chrome y Motorola.
+
+
+## Auditoría de idempotencia de operaciones restantes — 17-12-2026
+- Revisión estática de las rutas POST de API y de los puntos de llamada de la PWA: crear conversaciones/proyectos/tareas, crear tareas de proyecto, guardar planes, confirmar memorias de proyecto, guardar mensajes, cambiar estados y emitir órdenes Android reutilizan claves de solicitud. La PWA usa `createOnce`, `taskStatusOnce` y `saveMessageOnce` para conservarlas ante respuestas perdidas.
+- Archivar memorias es idempotente mediante bloqueo de la fila: una segunda solicitud devuelve la fecha de archivo original. Aprobar/rechazar propuestas también bloquea la propuesta: repetir la misma decisión devuelve el resultado existente y una decisión opuesta se rechaza.
+- Las propuestas de memoria personal y de proyecto tienen índices únicos parciales y `ON CONFLICT DO NOTHING`; aprobar una propuesta no duplica una memoria activa. Agregar memoria directa a proyecto devuelve la existente ante duplicados y solo crea evento si insertó una memoria nueva.
+- La cola Android reutiliza el UUID del mensaje que originó la orden como clave idempotente y verifica que el contenido coincida con la orden existente. No se envió ninguna orden al dispositivo.
+- El endpoint `POST /projects/:id/events` acepta `request_id` y tiene RPC idempotente; la PWA no tiene un botón o llamada directa a ese endpoint. Los eventos automáticos de tareas, planes y memorias se crean dentro de sus respectivas RPC transaccionales.
+- La tabla privada `api_idempotency_requests` tiene RLS activado, sin permisos directos de tabla para `anon` ni `authenticated`; al momento de la consulta contenía 0 filas y ocupaba 32 kB. No se encontró una limpieza programada. El cron del trabajador sigue pausado; la retención/limpieza queda pendiente para diseñarla antes de habilitar automatización, sin borrar claves que aún puedan necesitarse para reintentos.
+- Las RPC revisadas usan `search_path` vacío y no conceden EXECUTE a `anon`. Las cuatro RPC de creación idempotente usan `SECURITY DEFINER` con `auth.uid()` y tabla privada; el resto de las operaciones revisadas usa `SECURITY INVOKER`.
+- API v41 y PWA v31 activas; fuentes activas verificadas idénticas a GitHub. No se alteraron recuerdos, conversaciones, proyectos ni tareas reales.
+- Alcance completado: auditoría estática de las rutas y funciones de mutación conocidas. Pendiente: pruebas HTTP autenticadas, dos cuentas para aislamiento, Chrome y Motorola; también definir y probar la retención de claves antes de activar el trabajador.
