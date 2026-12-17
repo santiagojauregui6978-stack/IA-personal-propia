@@ -7,8 +7,9 @@ Actualizado: 2026-12-17
 - El control del teléfono es un módulo de IA Personal Propia, no un producto separado.
 - Existe una app Android nativa inicial en la rama android-companion-foundation.
 - La app base compila correctamente en GitHub Actions.
-- La app actual solo permite acciones manuales locales predefinidas: abrir WhatsApp, Chrome, cámara, Bluetooth, ajustes y alarmas.
-- No está conectada a Supabase, no recibe órdenes remotas y todavía no se instaló ni probó en el Motorola Edge 60 Fusion.
+- La app Android permite acciones manuales locales predefinidas: abrir WhatsApp, Chrome, cámara, Bluetooth, ajustes y alarmas.
+- La app ya puede enviar el código temporal y la clave pública del teléfono a `ia-device-enroll` por HTTPS. El vínculo todavía no fue probado de extremo a extremo ni en el Motorola Edge 60 Fusion.
+- No recibe órdenes remotas y todavía no se instaló ni probó físicamente en el Motorola.
 - Se retiró el mecanismo anterior de órdenes por enlaces profundos sin autenticación.
 - La app no solicita permisos de accesibilidad, contactos, SMS, administración del dispositivo ni permisos amplios de archivos.
 
@@ -40,7 +41,7 @@ Tablas privadas:
 Seguridad verificada:
 - Las tres tablas tienen RLS activado.
 - `anon` y `authenticated` no tienen permisos directos sobre estas tablas.
-- Las RPC `ia_personal_consume_device_pairing`, `ia_personal_create_device_pairing_session`, `ia_personal_list_paired_devices` y `ia_personal_revoke_paired_device` son `SECURITY INVOKER`, usan `search_path = ''` y solo pueden ejecutarse por `service_role`.
+- Las RPC `ia_personal_consume_device_pairing`, `ia_personal_create_device_pairing_session`, `ia_personal_list_paired_devices` y `ia_personal_revoke_paired_device` son `SECURITY INVOKER`, usan `search_path = ''` y solo pueden ejecutarse por `service_role`. La consulta de privilegios confirmó `anon_execute=false`, `authenticated_execute=false`, `service_role_execute=true` y `security_definer=false` para las cuatro.
 - No se crearon funciones `SECURITY DEFINER`.
 - La inscripción consume el desafío y registra la clave pública en una sola transacción.
 
@@ -63,8 +64,7 @@ Se desplegaron y versionaron dos funciones independientes:
 - La app Android ahora genera una clave ECDSA P-256 en Android Keystore, conserva la clave privada allí y envía solo la clave pública SPKI al endpoint de inscripción por HTTPS.
 - Se añadió únicamente el permiso normal de Internet; no se añadieron permisos de contactos, SMS, accesibilidad, micrófono ni administración del dispositivo.
 - El código se pega manualmente en la app Android. No se implementó lectura QR.
-- El APK se está compilando en GitHub Actions (run 50023146346); todavía no hay un resultado final ni un nuevo artefacto confirmado.
-- La publicación de la nueva pantalla web está pendiente de completar el workflow de GitHub Pages (run 50023324242).
+- La compilación APK más reciente confirmada está documentada en la sección Validación Android.
 
 
 ## Validación Android — 2026-12-17
@@ -77,11 +77,11 @@ Se desplegaron y versionaron dos funciones independientes:
 
 ## Próximos pasos
 
-1. Añadir en la web la interfaz autenticada para emitir códigos y administrar/revocar dispositivos.
-2. Probar emisión, vencimiento, consumo único, duplicados y revocación mediante pruebas controladas.
-3. Completar la compilación y probar el intercambio del código entre la web y Android.
-4. Implementar autenticación de solicitudes firmadas, validación de nonces y auditoría.
-5. Probar el flujo completo con una sesión real y el Motorola; después, recién diseñar y probar órdenes firmadas de bajo riesgo.
+1. Probar emisión, vencimiento, consumo único, duplicados y revocación mediante pruebas controladas.
+2. Completar el primer emparejamiento con sesión real y Motorola, sin habilitar órdenes remotas.
+3. Implementar autenticación de solicitudes firmadas, validación atómica de nonces y auditoría.
+4. Implementar una cola de órdenes con lista permitida estricta y vencimiento.
+5. Probar primero órdenes locales de bajo riesgo, con revocación inmediata y confirmación explícita para efectos externos.
 
 ## Límites operativos
 
