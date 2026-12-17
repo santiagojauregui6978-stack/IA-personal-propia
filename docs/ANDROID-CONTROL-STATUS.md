@@ -121,12 +121,12 @@ Verificación:
 - La RPC de reclamo fue reforzada para recuperar aprobaciones sin ejecución, manteniendo `SECURITY INVOKER` y ejecución exclusiva de `service_role`.
 - Las tres RPC son `SECURITY INVOKER`, `search_path = ''`; los privilegios verificados son `anon_execute=false`, `authenticated_execute=false`, `service_role_execute=true`.
 - La validación de payload exige campos obligatorios y rechaza paquetes o pantallas fuera de la lista permitida. Se corrigió el conteo de claves JSONB con `jsonb_object_keys` y se probaron ambos caminos: payload incompleto rechazado y payload permitido avanzando hasta la validación de propiedad del dispositivo.
-- La cola aún no está conectada a un endpoint de recepción ni a la interfaz Android. No hay órdenes remotas activas ni se han creado órdenes reales.
+- La cola ya está conectada a `ia-device-auth` y a la interfaz Android. El sondeo es manual y cada orden exige confirmación local. No se han creado órdenes reales ni se ha probado el flujo con un dispositivo emparejado.
 
 
 ## API firmada y confirmación local — 2026-12-17
 
-- `ia-device-auth` v4, `verify_jwt=false`: además de `/verify`, admite `/commands/next` y `/commands/{id}/state`. Todas las rutas requieren firma ECDSA válida, dispositivo activo, timestamp dentro de 60 segundos y nonce no repetido. El cuerpo JSON de los cambios de estado también queda cubierto por la firma.
+- `ia-device-auth` v5, `verify_jwt=false`: además de `/verify`, admite `/commands/next` y `/commands/{id}/state`. Todas las rutas requieren firma ECDSA válida, dispositivo activo, timestamp dentro de 60 segundos y nonce no repetido. El cuerpo JSON de los cambios de estado también queda cubierto por la firma.
 - `/commands/next` reclama una orden mediante RPC atómica y devuelve solo una orden con lease vigente.
 - `/commands/{id}/state` aplica la máquina de estados en el servidor; no permite saltar de espera de confirmación a ejecución.
 - `ia-device-command-admin` v2, `verify_jwt=true`: acepta una solicitud de orden solo con JWT de usuario validado por Supabase Auth y limita el cuerpo a 2 KB mediante lectura acotada. El propietario se obtiene de la sesión, nunca de un `owner_id` enviado por el navegador.
@@ -149,11 +149,11 @@ Verificación:
 
 ## Próximos pasos
 
-1. Probar emisión, vencimiento, consumo único, duplicados y revocación mediante pruebas controladas.
-2. Completar el primer emparejamiento con sesión real y Motorola, sin habilitar órdenes remotas.
-3. Implementar autenticación de solicitudes firmadas, validación atómica de nonces y auditoría.
-4. Completar build, revisar el flujo firmado y probar emparejamiento/confirmación en el Motorola antes de usar órdenes desde el chat.
-5. Probar primero órdenes locales de bajo riesgo, con revocación inmediata y confirmación explícita para efectos externos.
+1. Completar la revisión estática de emparejamiento, firma, consulta manual y cambios de estado.
+2. Revisar el flujo web de emisión/listado/revocación y ejecutar pruebas no destructivas.
+3. Generar una compilación Android final después de cerrar cualquier corrección de código.
+4. Instalarla y probar el primer emparejamiento en el Motorola, sin compartir contraseñas ni códigos de autenticación.
+5. Probar verificación de identidad, consulta manual, autorización, rechazo y revocación; mantener el sondeo manual y la confirmación local.
 
 ## Límites operativos
 
@@ -178,3 +178,10 @@ Verificación posterior:
 - Ejecución: `anon=false`, `authenticated=false`, `service_role=true`.
 - La migración también quedó guardada en GitHub `main`.
 - No se generaron dispositivos, códigos de vínculo ni órdenes de prueba.
+
+
+## Última compilación Android disponible — 2026-12-17
+
+- Run de GitHub Actions: `50028007798`, commit `5dfd8f7df6ca050f9aad7d7d73db20c3593fa61f`, resultado **success**.
+- Artefacto: `ia-personal-android-debug`, ID `17103381305`, SHA-256 `c5a674a5c5152bf762eec9dca2a93ec4e347eb20bd542ad1ca6075b3768cc215`, vence el 24-12-2026.
+- Incluye la app Android con consulta manual y confirmación local. Aún no se instaló ni probó en el Motorola; no instalar hasta terminar la revisión y generar la compilación final.
