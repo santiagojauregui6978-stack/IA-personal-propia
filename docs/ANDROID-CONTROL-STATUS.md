@@ -225,3 +225,6 @@ No se ejecutaron códigos de vínculo, no se crearon dispositivos u órdenes de 
 - Al emitir un nuevo código de vínculo, la RPC elimina los registros de sesión anteriores de ese propietario (incluidos consumidos y vencidos), evitando acumularlos sin cron.
 
 Verificación: la función está activa en versión 3; se confirmó RLS, ausencia de SELECT directo para clientes y permisos de ejecución restringidos de la RPC. No se generaron códigos, no se insertaron dispositivos ni se enviaron solicitudes de prueba para no crear datos artificiales. La limitación por IP reduce abuso desde una sola fuente, pero no reemplaza controles contra redes distribuidas o automatización sofisticada; cualquier protección adicional debe evaluarse sin bloquear el uso legítimo.
+
+
+Prueba controlada de la RPC: dentro de una transacción revertida se simularon 11 solicitudes con un identificador ficticio; las primeras 10 fueron permitidas y la número 11 fue bloqueada con un tiempo de espera positivo. La transacción se revirtió y se comprobó que no quedó ninguna fila de prueba. No se llamó al endpoint público ni se generaron códigos o dispositivos.
