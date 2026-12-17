@@ -107,3 +107,14 @@ Las tres tablas tienen RLS habilitado, políticas de aislamiento por propietario
 **Regla de calidad de memoria:** las decisiones confirmadas no se sobrescriben silenciosamente; los cambios se registran como nuevos eventos/entradas y pueden marcar el recuerdo anterior como reemplazado. Las inferencias deben quedar diferenciadas de hechos confirmados. La IA debe recuperar primero el resumen vigente, las decisiones activas, requisitos, bloqueos y último próximo paso del proyecto antes de trabajar.
 
 **Verificación de seguridad:** los avisos actuales de Supabase siguen incluyendo la protección de contraseñas filtradas desactivada, tres políticas antiguas de `private.memory_proposals` que pueden optimizarse y `pg_net` en el esquema `public`. Las tablas nuevas no agregaron avisos de RLS de inicialización; los avisos existentes no se consideran resueltos.
+
+## Integración inicial de memoria por proyecto — 2026-12-16
+
+- Se añadió `project_id` a las conversaciones, con una clave foránea compuesta que impide vincular una conversación al proyecto de otra cuenta.
+- Se añadieron RPC autenticadas para listar y crear proyectos, recuperar su contexto, guardar recuerdos tipados y registrar eventos.
+- La recuperación de contexto del chat ahora incluye el proyecto asociado a la conversación: identidad, memoria reciente y bitácora. El prompt indica que debe priorizar las decisiones y requisitos del proyecto activo y no mezclar recuerdos de otros proyectos.
+- La Edge Function `ia-personal-api` está activa en versión 15, mantiene `verify_jwt=true` y expone rutas para proyectos, contexto, recuerdos y eventos.
+- La interfaz web ahora incorpora la sección **Proyectos**, prepara dos proyectos iniciales al primer ingreso si la cuenta todavía no tiene ninguno (IA Personal Propia y Vendedor IA), permite crear otros, consultar su memoria/bitácora y abrir conversaciones vinculadas.
+- El service worker pasó a caché de shell v8 para actualizar la interfaz instalada.
+
+**Verificación pendiente antes de considerar esta integración terminada:** la base de datos y la función Edge están activas, pero todavía falta una prueba de extremo a extremo desde una sesión autenticada en el teléfono: crear/listar proyectos, abrir uno, iniciar una conversación vinculada y confirmar que el chat recibe el contexto correcto. No se dispone de una sesión autenticada de prueba desde las herramientas; no se solicitaron credenciales al propietario.
