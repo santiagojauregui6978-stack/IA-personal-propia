@@ -55,10 +55,10 @@ Reglas:
 3. Exigir timestamp dentro de una ventana máxima de 60 segundos respecto del reloj del servidor.
 4. Obtener el dispositivo por ID y exigir estado `active`; recuperar owner_id y SPKI desde la tabla privada.
 5. Importar SPKI como ECDSA P-256 y verificar la firma sobre la cadena canonicalizada.
-6. Solo después de verificar la firma, llamar a una RPC atómica que inserte el hash del nonce con vencimiento breve y actualice `last_seen_at`. La restricción única por dispositivo rechaza repeticiones concurrentes.
+6. Solo después de verificar la firma, llamar a `public.ia_personal_register_device_nonce`, RPC atómica que inserta el hash del nonce con vencimiento breve y actualiza `last_seen_at`. La restricción única por dispositivo rechaza repeticiones concurrentes.
 7. La respuesta no incluye clave pública privada, propietario ni datos de otros dispositivos.
 
-La verificación criptográfica se realiza en la Edge Function; la RPC de nonce es `SECURITY INVOKER`, `search_path = ''` y ejecutable únicamente por `service_role`. No se utilizarán funciones `SECURITY DEFINER`.
+La verificación criptográfica se realiza en la Edge Function; `ia_personal_register_device_nonce` ya está aplicada en Supabase, es `SECURITY INVOKER`, usa `search_path = ''` y es ejecutable únicamente por `service_role`. Se verificó que `anon` y `authenticated` no tienen permiso de ejecución. No se utilizarán funciones `SECURITY DEFINER`.
 
 ## Política inicial de órdenes
 
