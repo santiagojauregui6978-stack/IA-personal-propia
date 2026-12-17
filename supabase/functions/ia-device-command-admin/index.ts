@@ -20,6 +20,34 @@ function response(status: number, body: unknown, origin: string | null): Respons
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+async function readBodyLimited(req: Request, maxBytes: number): Promise<Uint8Array | null> {
+  if (!req.body) return new Uint8Array();
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return result;
+}
+
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
   if (origin && !allowedOrigins.has(origin)) return response(403, { error: "origin_not_allowed" }, null);
@@ -55,8 +83,8 @@ Deno.serve(async (req: Request) => {
   if (Number.isFinite(declaredLength) && declaredLength > 2048) {
     return response(413, { error: "request_too_large" }, origin);
   }
-  const raw = await req.arrayBuffer();
-  if (raw.byteLength > 2048) return response(413, { error: "request_too_large" }, origin);
+  const raw = await readBodyLimited(req, 2048);
+  if (!raw) return response(413, { error: "request_too_large" }, origin);
 
   let body: Record<string, unknown>;
   try {
