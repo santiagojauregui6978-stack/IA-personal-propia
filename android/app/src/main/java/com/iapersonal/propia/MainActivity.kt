@@ -101,7 +101,7 @@ class MainActivity : Activity() {
         }
         pairingCode = EditText(this).apply {
             hint = "Código de vínculo"
-            singleLine = true
+            isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             setTextColor(android.graphics.Color.WHITE)
