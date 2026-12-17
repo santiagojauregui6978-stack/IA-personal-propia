@@ -30,7 +30,7 @@ import java.security.spec.ECGenParameterSpec
  *
  * Las acciones locales usan destinos enumerados. El emparejamiento registra
  * únicamente la clave pública; la clave privada se genera y permanece en Android Keystore.
- * Esta versión todavía no recibe ni ejecuta órdenes remotas.
+ * Las órdenes remotas permitidas se consultan manualmente y requieren confirmación local.
  */
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -81,7 +81,7 @@ class MainActivity : Activity() {
             text = if (savedId.isNullOrBlank()) {
                 "Listo. El teléfono todavía no está vinculado."
             } else {
-                "Este teléfono figura vinculado. Todavía no recibe órdenes remotas."
+                "Este teléfono está vinculado. Podés consultar órdenes cuando toques «Buscar órdenes pendientes»."
             }
             textSize = 14f
             setTextColor(android.graphics.Color.rgb(190, 220, 210))
@@ -220,7 +220,7 @@ class MainActivity : Activity() {
                             .putString("paired_device_id", deviceId)
                             .apply()
                         success = true
-                        message = "Teléfono vinculado correctamente. Todavía no recibe órdenes remotas."
+                        message = "Teléfono vinculado correctamente. Ya podés verificarlo y consultar órdenes pendientes."
                     } else {
                         message = when (response.optString("error")) {
                             "invalid_or_expired_pairing_code" ->
