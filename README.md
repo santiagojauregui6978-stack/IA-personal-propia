@@ -179,3 +179,5 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - Migración idempotencia `20261217165000_add_idempotent_create_requests.sql`; ambas migraciones registradas en GitHub.
 - Pruebas transaccionales con rollback: doble llamada con la misma clave devolvió el mismo ID para proyecto, tarea, tarea de proyecto y conversación; se verificó un solo evento de creación por tarea. La misma clave con contenido distinto fue rechazada. También se comprobó pausar una tarea de proyecto, registrar el evento y rechazar una transición obsoleta. Las pruebas terminaron en ROLLBACK; no quedaron filas de prueba.
 - No se hicieron pruebas reales desde Chrome/Android ni se crearon datos de trabajo reales. La verificación física de la PWA y la experiencia de usuario en el Motorola siguen pendientes.
+
+- Auditoría posterior: `ia_personal_update_project_plan` también registraba `plan_updated`, ausente en el CHECK de eventos. Se incorporó el tipo mediante la migración `20261217165200_allow_project_plan_update_event.sql`; prueba transaccional de actualización del plan y registro del evento aprobada con rollback.
