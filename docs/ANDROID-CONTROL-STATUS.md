@@ -37,6 +37,7 @@ Se aplicaron siete migraciones aditivas al proyecto Supabase:
 - `20261217095946_add_private_android_command_queue`
 - `20261217100003_harden_device_command_payload_validation`
 - `20261217100343_fix_jsonb_command_payload_key_count`
+- `20261217100555_recover_unexecuted_approved_device_commands`
 
 Tablas privadas:
 - `private.device_pairing_sessions`: desafíos temporales; guarda solo hash SHA-256 del código, vencimiento y marca de consumo.
@@ -104,7 +105,7 @@ Se desplegaron y versionaron dos funciones independientes:
 
 Se creó `private.device_commands` y tres RPC internas:
 - `ia_personal_enqueue_device_command`: encola una orden para un dispositivo activo del propietario, con clave idempotente y vencimiento máximo de 5 minutos.
-- `ia_personal_claim_device_command`: toma una orden atómicamente con `FOR UPDATE SKIP LOCKED`, asigna un lease temporal y la entrega en estado `awaiting_confirmation`.
+- `ia_personal_claim_device_command`: toma una orden atómicamente con `FOR UPDATE SKIP LOCKED`, asigna un lease temporal y la entrega en estado `awaiting_confirmation`. Si una orden fue aprobada pero no llegó al estado `executing` y vence el lease, vuelve a pedir confirmación; nunca reintenta automáticamente una orden que ya entró en ejecución.
 - `ia_personal_set_device_command_state`: exige el lease vigente y permite solo las transiciones `awaiting_confirmation → approved/rejected → executing → completed/failed`.
 
 Lista inicial permitida:
@@ -117,6 +118,7 @@ No acepta comandos arbitrarios, shell, código, URL ni intents libres. Toda orde
 
 Verificación:
 - La tabla tiene RLS y 11/11 restricciones validadas; no concede acceso directo a `anon` ni `authenticated`.
+- La RPC de reclamo fue reforzada para recuperar aprobaciones sin ejecución, manteniendo `SECURITY INVOKER` y ejecución exclusiva de `service_role`.
 - Las tres RPC son `SECURITY INVOKER`, `search_path = ''`; los privilegios verificados son `anon_execute=false`, `authenticated_execute=false`, `service_role_execute=true`.
 - La validación de payload exige campos obligatorios y rechaza paquetes o pantallas fuera de la lista permitida. Se corrigió el conteo de claves JSONB con `jsonb_object_keys` y se probaron ambos caminos: payload incompleto rechazado y payload permitido avanzando hasta la validación de propiedad del dispositivo.
 - La cola aún no está conectada a un endpoint de recepción ni a la interfaz Android. No hay órdenes remotas activas ni se han creado órdenes reales.
