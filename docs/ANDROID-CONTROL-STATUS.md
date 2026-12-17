@@ -27,20 +27,24 @@ El diseño requiere:
 
 ## Base de datos — 2026-12-17
 
-Se aplicó la migración aditiva `add_secure_device_pairing_tables` al proyecto Supabase:
+Se aplicaron tres migraciones aditivas al proyecto Supabase:
+- `20261217093829_add_secure_device_pairing_tables`
+- `20261217093912_support_android_spki_and_atomic_pairing`
+- `20261217094349_add_private_device_admin_rpcs`
+
+Tablas privadas:
 - `private.device_pairing_sessions`: desafíos temporales; guarda solo hash SHA-256 del código, vencimiento y marca de consumo.
 - `private.paired_devices`: clave pública ECDSA P-256 en formato SPKI, huella SHA-256, etiqueta, estado y revocación.
 - `private.device_request_nonces`: hashes de nonces únicos asociados al dispositivo para bloquear repeticiones.
-- Las tres tablas tienen RLS activado.
-- No hay permisos SELECT para `anon` ni `authenticated`; el acceso de backend se limita a `service_role`.
-- Se verificaron índices, restricciones de longitud/formato y relación compuesta dispositivo-propietario.
-- Se creó `public.ia_personal_consume_device_pairing`, `SECURITY INVOKER`, con `search_path` vacío y ejecución solo para `service_role`; consume el código y registra el dispositivo en una sola transacción. No se creó ningún endpoint remoto ni se habilitaron órdenes.
 
-Verificación posterior a la migración:
-- RLS habilitado en las tres tablas.
-- SELECT denegado a `anon` y `authenticated`.
-- SELECT permitido a `service_role`.
-- Supabase Security Advisor no reportó problemas nuevos en estas tablas. Sí mostró dos avisos preexistentes del proyecto: protección contra contraseñas filtradas desactivada y extensión `pg_net` instalada en `public`; quedan fuera de esta migración y no se modificaron.
+Seguridad verificada:
+- Las tres tablas tienen RLS activado.
+- `anon` y `authenticated` no tienen permisos directos sobre estas tablas.
+- Las RPC `ia_personal_consume_device_pairing`, `ia_personal_create_device_pairing_session`, `ia_personal_list_paired_devices` y `ia_personal_revoke_paired_device` son `SECURITY INVOKER`, usan `search_path = ''` y solo pueden ejecutarse por `service_role`.
+- No se crearon funciones `SECURITY DEFINER`.
+- La inscripción consume el desafío y registra la clave pública en una sola transacción.
+
+Supabase Security Advisor no reportó problemas nuevos en estas tablas o RPC. Sí mostró dos avisos preexistentes del proyecto: protección contra contraseñas filtradas desactivada y extensión `pg_net` instalada en `public`; no se modificaron.
 
 ## Edge Functions de emparejamiento — 2026-12-17
 
