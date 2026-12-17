@@ -6,6 +6,7 @@ const allowedOrigins = new Set([
   "https://nyoaaaapshdptqiwjtpv.supabase.co",
 ]);
 const PREFIX = "/functions/v1/ia-device-auth";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function response(status: number, body: unknown, origin: string | null): Response {
   const h: Record<string, string> = {
@@ -13,7 +14,7 @@ function response(status: number, body: unknown, origin: string | null): Respons
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "Vary": "Origin",
-    "Access-Control-Allow-Headers": "content-type, x-ia-device-id, x-ia-timestamp, x-ia-nonce, x-ia-signature",
+    "Access-Control-Allow-Headers": "content-type, apikey, x-ia-device-id, x-ia-timestamp, x-ia-nonce, x-ia-signature",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
   };
   if (origin && allowedOrigins.has(origin)) h["Access-Control-Allow-Origin"] = origin;
@@ -95,12 +96,21 @@ Deno.serve(async (req: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !serviceKey) return response(503, { error: "server_configuration_missing" }, origin);
 
+  const parsedUrl = new URL(req.url);
+  const pathname = parsedUrl.pathname;
+  if (!pathname.startsWith(PREFIX) || parsedUrl.search) return response(404, { error: "not_found" }, origin);
+  const requestPath = pathname.slice(PREFIX.length) || "/";
+  const isVerify = requestPath === "/verify";
+  const isNext = requestPath === "/commands/next";
+  const stateMatch = requestPath.match(/^\/commands\/([0-9a-f-]{36})\/state$/i);
+  if (!isVerify && !isNext && !stateMatch) return response(404, { error: "not_found" }, origin);
+  if (stateMatch && !UUID.test(stateMatch[1])) return response(404, { error: "not_found" }, origin);
+
   const deviceId = req.headers.get("x-ia-device-id") ?? "";
   const timestamp = req.headers.get("x-ia-timestamp") ?? "";
   const nonceText = req.headers.get("x-ia-nonce") ?? "";
   const signatureText = req.headers.get("x-ia-signature") ?? "";
-
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deviceId) ||
+  if (!UUID.test(deviceId) ||
       !/^[1-9][0-9]{9,11}$/.test(timestamp) ||
       !/^[A-Za-z0-9_-]{43}$/.test(nonceText) ||
       !/^[A-Za-z0-9_-]{86}$/.test(signatureText)) {
@@ -119,20 +129,38 @@ Deno.serve(async (req: Request) => {
   }
   const body = await readBodyLimited(req, 8192);
   if (!body) return response(413, { error: "request_too_large" }, origin);
-  if (body.length !== 0) return response(400, { error: "body_not_allowed" }, origin);
+  if ((isVerify || isNext) && body.length !== 0) {
+    return response(400, { error: "body_not_allowed" }, origin);
+  }
+
+  let stateBody: Record<string, unknown> | null = null;
+  if (stateMatch) {
+    if (!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+      return response(415, { error: "json_required" }, origin);
+    }
+    try {
+      const decoded = JSON.parse(new TextDecoder().decode(body));
+      if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) throw new Error("invalid_body");
+      stateBody = decoded as Record<string, unknown>;
+    } catch {
+      return response(400, { error: "invalid_request_body" }, origin);
+    }
+    const allowed = new Set(["lease_token", "status", "result_code", "result_detail"]);
+    if (Object.keys(stateBody).some(key => !allowed.has(key)) ||
+        typeof stateBody.lease_token !== "string" || !UUID.test(stateBody.lease_token) ||
+        typeof stateBody.status !== "string" ||
+        !["approved", "rejected", "executing", "completed", "failed"].includes(stateBody.status) ||
+        (stateBody.result_code !== undefined && (typeof stateBody.result_code !== "string" || stateBody.result_code.length > 80)) ||
+        (stateBody.result_detail !== undefined && (typeof stateBody.result_detail !== "string" || stateBody.result_detail.length > 500))) {
+      return response(400, { error: "invalid_command_state" }, origin);
+    }
+  }
 
   const nonceBytes = decodeBase64Url(nonceText);
   const signatureBytes = decodeBase64Url(signatureText);
   if (!nonceBytes || nonceBytes.length !== 32 || base64Url(nonceBytes) !== nonceText ||
       !signatureBytes || signatureBytes.length !== 64 || base64Url(signatureBytes) !== signatureText) {
     return response(401, { error: "invalid_device_authentication" }, origin);
-  }
-
-  const pathname = new URL(req.url).pathname;
-  if (!pathname.startsWith(PREFIX)) return response(404, { error: "not_found" }, origin);
-  const requestPath = pathname.slice(PREFIX.length) || "/";
-  if (requestPath !== "/verify" || new URL(req.url).search) {
-    return response(404, { error: "not_found" }, origin);
   }
 
   const bodyHash = new Uint8Array(await crypto.subtle.digest("SHA-256", body));
@@ -193,11 +221,55 @@ Deno.serve(async (req: Request) => {
     }, origin);
   }
 
+  if (isVerify) {
+    return response(200, {
+      authenticated: true,
+      device_id: deviceId,
+      server_time: new Date().toISOString(),
+      capabilities: [],
+      message: "Dispositivo autenticado. No hay órdenes remotas habilitadas.",
+    }, origin);
+  }
+
+  if (isNext) {
+    const { data, error } = await admin.rpc(
+      "ia_personal_claim_device_command",
+      { p_device_id: deviceId },
+    );
+    if (error) return response(500, { error: "device_command_poll_failed" }, origin);
+    const command = Array.isArray(data) ? data[0] : null;
+    return response(200, {
+      authenticated: true,
+      command: command ? {
+        command_id: command.command_id,
+        command_type: command.command_type,
+        payload: command.payload,
+        lease_token: command.lease_token,
+        expires_at: command.command_expires_at,
+        requires_confirmation: command.requires_confirmation,
+      } : null,
+    }, origin);
+  }
+
+  const { data, error } = await admin.rpc("ia_personal_set_device_command_state", {
+    p_device_id: deviceId,
+    p_command_id: stateMatch![1],
+    p_lease_token: stateBody!.lease_token,
+    p_new_status: stateBody!.status,
+    p_result_code: stateBody!.result_code ?? null,
+    p_result_detail: stateBody!.result_detail ?? null,
+  });
+  if (error) {
+    const invalidLease = error.message?.includes("device_command_lease_invalid");
+    const invalidTransition = error.message?.includes("device_command_transition_not_allowed");
+    return response(409, {
+      error: invalidLease ? "command_lease_expired_or_invalid" :
+        invalidTransition ? "command_transition_not_allowed" : "command_update_failed",
+    }, origin);
+  }
   return response(200, {
-    authenticated: true,
-    device_id: deviceId,
-    server_time: new Date().toISOString(),
-    capabilities: [],
-    message: "Dispositivo autenticado. No hay órdenes remotas habilitadas.",
+    updated: true,
+    status: Array.isArray(data) ? data[0]?.command_status : stateBody!.status,
+    command_id: stateMatch![1],
   }, origin);
 });
