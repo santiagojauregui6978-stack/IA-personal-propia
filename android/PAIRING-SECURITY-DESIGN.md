@@ -98,15 +98,15 @@ Verificación de base de datos:
 - La función de consumo no es SECURITY DEFINER; ejecución denegada a `anon` y `authenticated`, permitida a `service_role`.
 - El proyecto sigue mostrando dos avisos de seguridad preexistentes no causados por esta etapa: protección de contraseñas filtradas desactivada y extensión `pg_net` en `public`.
 
-## Contrato de endpoints propuesto — aún no implementado
+## Contrato de endpoints — desplegado, pendiente de prueba funcional
 
 Mantener separadas las rutas administrativas autenticadas y el intercambio inicial del teléfono:
 
-1. `ia-device-pairing-admin` (`verify_jwt=true`): verifica sesión Supabase del propietario; emite código aleatorio de 32 bytes con vencimiento de 5 minutos, almacena solo SHA-256, lista dispositivos y revoca por `device_id + owner_id`. Devuelve el código en claro una sola vez al navegador autorizado.
-2. `ia-device-enroll` (`verify_jwt=false`): endpoint público mínimo para el primer vínculo. Acepta solo código, clave pública SPKI y etiqueta; valida tamaño y formato, calcula hashes y llama a `ia_personal_consume_device_pairing` con cliente de backend. No acepta ni confía en `owner_id`; responde solo con `device_id`, nunca con el identificador del propietario.
-3. Los endpoints de órdenes firmadas se diseñan aparte, después de implementar el vínculo y la revocación. Deben verificar firma, vigencia, dispositivo activo y nonce antes de cualquier acción.
+1. `ia-device-pairing-admin` v1 (`verify_jwt=true`): desplegada. Verifica sesión Supabase del propietario; emite código aleatorio de 32 bytes con vencimiento de 5 minutos, almacena solo SHA-256, lista dispositivos y revoca por `device_id + owner_id`. Devuelve el código en claro una sola vez al navegador autorizado.
+2. `ia-device-enroll` v1 (`verify_jwt=false`): desplegada. Endpoint público mínimo para el primer vínculo. Acepta solo código, clave pública SPKI y etiqueta; valida tamaño y formato, calcula hashes y llama a `ia_personal_consume_device_pairing` con cliente de backend. No acepta ni confía en `owner_id`; responde solo con `device_id`, nunca con el identificador del propietario.
+3. Los endpoints de órdenes firmadas siguen sin implementar; se diseñarán aparte después de completar las pruebas del vínculo. Deben verificar firma, vigencia, dispositivo activo y nonce antes de cualquier acción.
 
-El código de 32 bytes tiene alta entropía y dura solo 5 minutos. El endpoint de inscripción debe limitar el tamaño del cuerpo, responder con errores genéricos, no registrar códigos ni claves, y aplicar controles antiabuso. La ausencia de JWT en ese endpoint se compensa exclusivamente con el desafío de un solo uso y su consumo atómico; no habilita órdenes remotas.
+El código de 32 bytes tiene alta entropía y dura solo 5 minutos. Las dos funciones están desplegadas, pero todavía no se probó una emisión real con sesión autenticada ni un intercambio desde Android; no se emitieron códigos ni se vinculó ningún dispositivo. El endpoint de inscripción debe limitar el tamaño del cuerpo, responder con errores genéricos, no registrar códigos ni claves, y aplicar controles antiabuso. La ausencia de JWT en ese endpoint se compensa exclusivamente con el desafío de un solo uso y su consumo atómico; no habilita órdenes remotas.
 
 ## Estado verificado al iniciar este diseño
 
