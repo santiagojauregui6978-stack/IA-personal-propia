@@ -248,13 +248,18 @@ Deno.serve(async (req: Request) => {
     }
     if (projectRoute && req.method === "POST" && projectRoute[2] === "events") {
       const body = await req.json().catch(() => ({}));
-      const { data, error } = await supabase.rpc("ia_personal_log_project_event", {
+      const eventArgs: Record<string, unknown> = {
         p_project_id: projectRoute[1], p_event_type: body.event_type,
         p_title: body.title, p_details: typeof body.details === "string" ? body.details : "",
         p_related_memory_id: typeof body.related_memory_id === "string" ? body.related_memory_id : null,
         p_source_ref: typeof body.source_ref === "string" ? body.source_ref : "",
-      });
-      if (error) return reply(400, { error: "request_failed", detail: error.message });
+      };
+      if (body.request_id !== undefined) {
+        if (!validUuid(body.request_id)) return reply(400, { error: "invalid_request_id" });
+        eventArgs.p_request_id = body.request_id;
+      }
+      const { data, error } = await supabase.rpc("ia_personal_log_project_event", eventArgs);
+      if (error) return reply(error.message?.includes("idempotency_key_reused") ? 409 : 400, { error: "request_failed", detail: error.message });
       return reply(201, { event: data?.[0] ?? null });
     }
     if (req.method === "GET" && path === "/tasks") {
