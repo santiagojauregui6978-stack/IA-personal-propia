@@ -50,11 +50,22 @@ Se desplegaron y versionaron dos funciones independientes:
 - Los secretos de backend se leen desde variables de entorno de Edge Functions; no están en GitHub, frontend ni APK.
 - No se emitió ningún código, no se registró ningún teléfono y no se activaron órdenes remotas. El flujo aún necesita pruebas funcionales autenticadas y conexión desde Android.
 
+
+## Interfaz web y app Android — 2026-12-17
+
+- La web ahora tiene una sección **Teléfono** para generar un código de emparejamiento de un solo uso, copiarlo, consultar dispositivos y revocar uno propio.
+- El código solo se muestra en la sesión actual, vence a los 5 minutos y no se guarda en el navegador.
+- La app Android ahora genera una clave ECDSA P-256 en Android Keystore, conserva la clave privada allí y envía solo la clave pública SPKI al endpoint de inscripción por HTTPS.
+- Se añadió únicamente el permiso normal de Internet; no se añadieron permisos de contactos, SMS, accesibilidad, micrófono ni administración del dispositivo.
+- El código se pega manualmente en la app Android. No se implementó lectura QR.
+- El APK se está compilando en GitHub Actions (run 50023146346); todavía no hay un resultado final ni un nuevo artefacto confirmado.
+- La publicación de la nueva pantalla web está pendiente de completar el workflow de GitHub Pages (run 50023324242).
+
 ## Próximos pasos
 
 1. Añadir en la web la interfaz autenticada para emitir códigos y administrar/revocar dispositivos.
 2. Probar emisión, vencimiento, consumo único, duplicados y revocación mediante pruebas controladas.
-3. Implementar en Android la generación/almacenamiento de claves ECDSA P-256 en Android Keystore y el intercambio del código.
+3. Completar la compilación y probar el intercambio del código entre la web y Android.
 4. Implementar autenticación de solicitudes firmadas, validación de nonces y auditoría.
 5. Probar el flujo completo con una sesión real y el Motorola; después, recién diseñar y probar órdenes firmadas de bajo riesgo.
 
