@@ -2,14 +2,18 @@
 
 Primera base nativa para el Motorola Edge 60 Fusion y otros teléfonos Android compatibles.
 
-## Qué incluye esta versión inicial
+## Qué incluye esta versión
 
 - Aplicación Android nativa en Kotlin, separada de la PWA existente.
-- Pantalla de prueba para abrir WhatsApp, Chrome, cámara, ajustes de Bluetooth, ajustes generales y alarmas.
-- Pantalla manual de pruebas; todavía no recibe órdenes externas.
-- Lista cerrada de destinos. No acepta órdenes externas ni intents arbitrarios.
-- No solicita permisos de micrófono, contactos, archivos, accesibilidad ni administración del dispositivo.
-- Usa Internet para el emparejamiento HTTPS y para verificar la identidad con solicitudes firmadas. No tiene servicio de fondo ni recibe órdenes remotas.
+- Acciones manuales locales para abrir WhatsApp, Chrome, cámara, Bluetooth, ajustes y alarmas.
+- Emparejamiento HTTPS con código temporal de un solo uso.
+- Clave ECDSA P-256 generada y protegida por Android Keystore; la clave privada no sale del teléfono.
+- Verificación de identidad del dispositivo con solicitudes firmadas.
+- Consulta manual de órdenes pendientes desde un botón; no hay sondeo en segundo plano.
+- Confirmación visible obligatoria antes de ejecutar cada orden recibida.
+- Lista estricta de acciones permitidas: abrir WhatsApp o Chrome, cámara, ajustes generales/Bluetooth y alarmas.
+- Registro firmado de autorización y resultado de ejecución.
+- No solicita permisos de micrófono, contactos, SMS, archivos, accesibilidad ni administración del dispositivo.
 
 ## Cómo abrir el proyecto
 
@@ -17,17 +21,28 @@ Abrir la carpeta `android` con Android Studio actualizado. Usar JDK 17 y permiti
 
 ## Límites deliberados
 
-Esta es una base de desarrollo, no un APK publicado ni una integración terminada con el motor de IA. La PWA todavía no envía órdenes a esta app. Se retiró deliberadamente la recepción por enlaces externos sin autenticar. El emparejamiento y la verificación de identidad firmada ya tienen su primera implementación en web/backend y Android; falta probarlos con un teléfono real. No se habilitaron órdenes remotas.
+Esta es una base de desarrollo. El vínculo y la ejecución todavía deben probarse físicamente en el Motorola Edge 60 Fusion. La app no tiene servicio de fondo, no se activa sola y no recibe enlaces externos ni intents arbitrarios.
 
 No se implementa servicio de accesibilidad ni control oculto de otras aplicaciones. Las pantallas bancarias, autenticaciones biométricas, PIN, contraseñas y códigos de un solo uso quedan fuera del alcance de la IA. Si una app pide autenticación, la persona la completa directamente en la interfaz oficial.
 
 ## Seguridad
 
-- Solo se ejecutan destinos explícitos enumerados en `MainActivity.kt`.
-- Las acciones sensibles y las que afectan a terceros requerirán confirmación adicional en la integración futura.
-- Abrir una app o pantalla no significa que la operación dentro de esa app haya sido completada.
-- No se deben agregar permisos amplios sin justificar su necesidad, explicar su uso y obtener consentimiento.
+- Las solicitudes Android se firman con la clave privada no exportable de Android Keystore.
+- El servidor valida dispositivo activo, firma ECDSA, timestamp y nonce único antes de atender una consulta o cambio de estado.
+- Las órdenes vencen en un máximo de 5 minutos y se entregan con un lease temporal.
+- Cada orden exige confirmación local; la app vuelve a validar la lista permitida antes de abrir una pantalla.
+- El backend nunca entrega shell, código, URLs, nombres de componentes arbitrarios ni comandos libres.
+- Abrir una app o pantalla no significa que una operación dentro de ella haya sido completada.
+- No se solicitan ni almacenan huella, rostro, PIN, patrón, contraseña ni OTP.
+
+## Estado de integración
+
+- La cola privada y sus RPC están creadas en Supabase.
+- `ia-device-auth` v4 verifica firmas y ofrece rutas firmadas para consultar y actualizar órdenes.
+- `ia-device-command-admin` v1 acepta solicitudes de órdenes solo con JWT de usuario válido.
+- La app Android tiene la interfaz de consulta y confirmación local.
+- No se creó ninguna orden real ni se vinculó un teléfono físico durante el desarrollo.
 
 ## Estado de compilación
 
-La compilación que incluye firma Android Keystore, emparejamiento y botón de verificación de identidad terminó correctamente en GitHub Actions (run `50025261463`). La versión más nueva agrega la cabecera publicable `apikey` también a la solicitud de verificación; su compilación está en curso (run `50025498933`).
+La compilación más reciente con la interfaz de órdenes aún debe repetirse. Un intento previo falló por respuestas HTTP 429 del repositorio Maven, no por un error Kotlin confirmado. No instalar hasta disponer de un APK compilado correctamente y revisar el flujo en el Motorola.
