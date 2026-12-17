@@ -96,3 +96,10 @@ La arquitectura y el estado real del trabajador autónomo están documentados en
 - `ia-device-auth` desplegada versión 6, `verify_jwt=false` porque realiza autenticación propia mediante firma ECDSA del dispositivo. SHA-256 activo: `f05e72d08e870f234dc3e448888eafde4e5590528d0576a71e7ae96354e302e8`.
 - Código activo y archivo de GitHub comprobados idénticos. Commit de corrección: `04c59ee175b03549691337f6c5342d3aea2cfc90`.
 - No se ejecutaron órdenes reales ni se vinculó un teléfono. Falta prueba funcional desde Android con confirmación local, revocación y vencimiento de órdenes.
+
+
+## Refuerzo adicional del enrolamiento Android — 17-12-2026
+- Se corrigió `ia-device-enroll`: antes de la corrección, el límite de 8 KiB se comprobaba después de leer el cuerpo completo cuando el cliente omitía `Content-Length`. Ahora el cuerpo se lee por fragmentos y se cancela inmediatamente al superar 8 KiB.
+- Desplegada versión 4, `verify_jwt=false` porque el enrolamiento público valida código de un solo uso, clave ECDSA P-256 y límite de solicitudes por IP.
+- SHA-256 activo: `6bf3132969cce9e84830d26d25ad5018e58db9a26de6b721b8eb13598a2224d9`. Commit: `f7180d31901794840a596e1f4e50c75a3f96a1d8`.
+- Verificación de la versión activa y coincidencia del código desplegado con GitHub realizada después del despliegue.
