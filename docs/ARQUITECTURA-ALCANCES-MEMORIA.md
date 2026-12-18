@@ -108,3 +108,12 @@ La extracción automática de recuerdos y la generación automática de resúmen
 - En chats generales, conversaciones recientes y tareas se limitan a registros sin proyecto asociado.
 - El parche conserva la ACL mediante `CREATE OR REPLACE`, no contiene `GRANT` ni `REVOKE` y no fue ejecutado.
 - La prueba automatizada verifica la presencia de las barreras en el SQL, pero no sustituye una prueba de integración con PostgreSQL y sesiones `authenticated`.
+
+## Verificación de RLS y RPC (18-12-2026)
+
+- En consulta de solo lectura se confirmó que las tablas privadas revisadas (`conversations`, `conversation_messages`, `tasks`, `memories`, `projects`, `project_memory_entries`, `project_events` y `memory_proposals`) tienen RLS habilitado.
+- Las políticas observadas para `authenticated` restringen las filas por `owner_id = auth.uid()`. Los permisos de tabla observados permiten las operaciones según ACL; RLS añade el filtro por propietario.
+- RLS no está configurado como FORCE en esas tablas. Las RPC auditadas relevantes son `SECURITY INVOKER`, con `search_path` vacío y propietaria `postgres`; sus ACL incluyen `authenticated` y `service_role`.
+- `ia_personal_get_project_context(uuid)` filtra explícitamente el proyecto por `p.id = p_project_id AND p.owner_id = auth.uid()`, y limita memoria, tareas y eventos por el mismo proyecto y propietario.
+- `ia_personal_list_conversations()` devuelve hasta 100 conversaciones propias sin filtrar por proyecto. La API necesita filtrar por `project_id` antes de enviar continuidad al modelo; la función no debe interpretarse como una frontera de aislamiento entre proyectos para el propio usuario.
+- La comprobación de RLS y ACL fue solo lectura. No se cambió ningún permiso ni política. La prueba de integración real con sesiones autenticadas sigue pendiente.
