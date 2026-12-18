@@ -18,6 +18,8 @@ La RPC `ia_personal_get_conversation_summary_input(uuid)` valida propietario, pe
 - Las propuestas automáticas de conversaciones de proyecto se dirigen a `ia_personal_create_project_memory_proposals`; las conversaciones generales usan `ia_personal_create_memory_proposals`.
 - La extracción automática y la actualización automática de resúmenes permanecen desactivadas salvo habilitación explícita.
 
+- Hallazgo adicional: `ia_personal_get_chat_context(uuid)` validaba propietario, pero su definición remota devolvía memoria general, conversaciones recientes y tareas de todos los proyectos del mismo propietario. La API filtraba ese resultado antes de enviarlo al modelo, pero la RPC era invocable directamente por `authenticated`. Se preparó `supabase/patches/20261218-guard-chat-context-scope.sql`: en chats generales limita conversaciones y tareas a `project_id IS NULL`; en chats de proyecto devuelve listas vacías para memoria/conversaciones/tareas globales y solo agrega `ia_personal_get_project_context` del proyecto asociado al chat. El parche no se ejecutó y requiere pruebas aisladas; previene mezcla accidental de contexto, no impide que el propietario consulte voluntariamente sus propios proyectos mediante sus IDs.
+
 - La función remota `public.ia_personal_create_memory_proposals(uuid,jsonb)` está como `SECURITY INVOKER`, con `search_path` vacío, propietaria `postgres` y ACL observada `{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}`.
 - La definición remota actual valida que la conversación pertenezca al propietario, pero no comprueba que `project_id IS NULL`. Por eso una llamada directa a esa RPC podría proponer como general una memoria nacida en una conversación de proyecto, aunque la API hoy elija la RPC correcta.
 - El parche de revisión agrega la lectura de `project_id` y rechaza conversaciones de proyecto con `conversation_scope_mismatch`. Se comparó su cuerpo con la función remota: fuera de la declaración auxiliar y del nuevo control de alcance, el cuerpo restante coincide tras normalizar espacios y comentarios. No contiene sentencias `GRANT` ni `REVOKE`; la ACL actual quedó documentada para verificar su conservación.
@@ -72,6 +74,7 @@ Pueden usar memoria personal general y contexto general. No deben incorporar aut
 - Mantener la defensa equivalente en la función de propuestas de proyecto: exigir una conversación asociada a un proyecto válido y guardar usando ese proyecto, nunca uno recibido libremente del cliente.
 - Definir un mecanismo explícito y auditable para marcar recuerdos personales como transversales. No inferirlo únicamente por categoría, etiquetas o palabras del contenido.
 - Actualizar el constructor de contexto para incluir en chats de proyecto solo recuerdos transversales aprobados y el proyecto exacto.
+- Limitar `ia_personal_get_chat_context` para que las RPC directas respeten el alcance del chat: conversaciones generales solo ven chats/tareas generales; chats de proyecto no reciben colecciones globales y solo reciben su proyecto actual.
 - Limitar `ia_personal_get_conversation_summary_input` a conversaciones generales y usar `ia_personal_get_project_conversation_summary_input` para conversaciones de proyecto, validando el identificador esperado en cada llamada.
 - Añadir pruebas con dos proyectos independientes y una memoria transversal: A no recibe B; B no recibe A; ambos reciben solo la memoria transversal aprobada.
 - Probar también intentos de invocar directamente las RPC de propuestas con una conversación del alcance equivocado.
@@ -96,3 +99,12 @@ Pueden usar memoria personal general y contexto general. No deben incorporar aut
 ## Costos y proveedores
 
 La extracción automática de recuerdos y la generación automática de resúmenes deben permanecer desactivadas hasta verificar que el proveedor no pueda generar cargos variables y obtener autorización explícita. Las pruebas de alcance deben poder ejecutarse con datos simulados y sin llamadas reales a modelos.
+
+
+## Parche de revisión de contexto de chat (18-12-2026)
+
+- `supabase/patches/20261218-guard-chat-context-scope.sql` redefine la RPC de contexto para evitar que una invocación directa desde `authenticated` devuelva conversaciones o tareas de otros proyectos del propietario.
+- En chats de proyecto, la función deja vacías las colecciones de memoria personal general, conversaciones recientes y tareas generales. El contexto adicional se limita al `project_id` obtenido desde la conversación y validado por la RPC específica de proyecto.
+- En chats generales, conversaciones recientes y tareas se limitan a registros sin proyecto asociado.
+- El parche conserva la ACL mediante `CREATE OR REPLACE`, no contiene `GRANT` ni `REVOKE` y no fue ejecutado.
+- La prueba automatizada verifica la presencia de las barreras en el SQL, pero no sustituye una prueba de integración con PostgreSQL y sesiones `authenticated`.
