@@ -138,6 +138,8 @@ jobs:
           PY
       - name: Check JavaScript syntax
         run: node --check /tmp/ia-personal-private-pwa.mjs
+      - name: Test project conversation isolation
+        run: node --test tests/project-scope.test.mjs
       - name: Install browser test tools
         run: |
           npm install --no-save --no-package-lock playwright
