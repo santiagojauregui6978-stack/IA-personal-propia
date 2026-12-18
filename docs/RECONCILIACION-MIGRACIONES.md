@@ -84,6 +84,14 @@ La comparación inicial por texto literal del campo remoto `name` subcontaba las
 
 Se consultó el historial de commits del repositorio para cada una de las 16 rutas SQL remotas sin archivo local canónico. La API de GitHub no devolvió commits para esas rutas. Esto significa que no se pudieron recuperar desde el historial de archivos de este repositorio; no demuestra que los SQL no existan en otra copia, rama, backup o fuente autorizada. También se revisaron las seis ramas existentes del repositorio; ninguna contiene esos archivos de migración faltantes.
 
+## Verificación de efectos de los 22 archivos con versión distinta
+
+Se inspeccionaron los 22 archivos locales cuyos nombres canónicos existen también en el historial remoto, pero con otra versión. Se identificaron sus principales tablas, funciones, índices y restricciones, y se comprobó en catálogos de PostgreSQL que esos objetos principales están presentes en el proyecto remoto.
+
+También se cotejó la restricción `private.project_events.project_events_event_type_check`: la definición remota incluye `task_created`, `task_status_changed` y `plan_updated`, que son los valores añadidos por los dos archivos locales correspondientes.
+
+**Límite:** la presencia de objetos no demuestra que todo el SQL de cada archivo sea idéntico al SQL aplicado ni que no haya diferencias en cuerpos de funciones, permisos, triggers o efectos secundarios. Por eso los 22 archivos siguen clasificados como versiones distintas y no se propone renombrarlos ni marcarlos como equivalentes.
+
 ## Interpretación y límites
 
 - Los 16 registros remotos sin archivo local podrían corresponder a migraciones aplicadas desde otra fuente, a archivos de una copia anterior o a archivos que nunca se incorporaron a esta rama. Sus contenidos no pueden inferirse a partir del nombre.
