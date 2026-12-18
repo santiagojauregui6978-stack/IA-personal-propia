@@ -113,7 +113,11 @@ jobs:
             }));
             await page.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
             await page.waitForSelector('#login:not(.hidden)');
+            assert.equal(await page.locator('#app').evaluate(el => el.classList.contains('hidden')), true, 'Sin sesión, la aplicación privada debe permanecer oculta');
+            assert.equal(await page.locator('#login').evaluate(el => el.classList.contains('hidden')), false, 'Sin sesión, debe mostrarse el acceso');
 
+            // Esta parte fuerza la vista autenticada solo para probar componentes visuales;
+            // el flujo de sesión real queda fuera de esta prueba simulada.
             await page.locator('#login').evaluate(el => el.classList.add('hidden'));
             await page.locator('#app').evaluate(el => el.classList.remove('hidden'));
 
