@@ -32,3 +32,15 @@ test("excluye la conversación actual y limita a tres resúmenes", () => {
 test("sin proyecto válido no devuelve conversaciones", () => {
   assert.deepEqual(selectRecentProjectConversationCandidates([{ id: "a", project_id: "A" }], null, "x"), []);
 });
+
+
+import { readFile } from "node:fs/promises";
+
+test("la RPC de contexto no mezcla ámbitos cuando se invoca directamente", async () => {
+  const sql = await readFile(new URL("../supabase/patches/20261218-guard-chat-context-scope.sql", import.meta.url), "utf8");
+  assert.match(sql, /NO EJECUTAR DIRECTAMENTE EN PRODUCCION/);
+  assert.match(sql, /and c\.project_id is null/);
+  assert.match(sql, /and tt\.project_id is null/);
+  assert.match(sql, /else public\.ia_personal_get_project_context\(v_project_id\) end/);
+  assert.doesNotMatch(sql, /^\s*(?:grant|revoke)\b/im);
+});
