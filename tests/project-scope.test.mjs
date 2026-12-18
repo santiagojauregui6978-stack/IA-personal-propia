@@ -57,7 +57,7 @@ test("la RPC de contexto limita chats generales a conversaciones y tareas sin pr
 test("la RPC de resumen general rechaza conversaciones de proyecto", async () => {
   const sql = await readFile(new URL("../supabase/patches/20261218-guard-project-summary-scope.sql", import.meta.url), "utf8");
   assert.match(sql, /if v_project_id is not null then\s+raise exception 'project_scope_required'/);
-  assert.match(sql, /c\.owner_id = v_owner and c\.project_id is null/);
+  assert.match(sql, /c\.id=p_conversation_id and c\.owner_id=v_owner and c\.project_id is null/);
 });
 
 test("la RPC de resumen de proyecto valida propietario y project_id esperado", async () => {
