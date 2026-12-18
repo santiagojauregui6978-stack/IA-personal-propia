@@ -82,7 +82,7 @@ La comparación inicial por texto literal del campo remoto `name` subcontaba las
 
 ## Recuperación desde el historial del repositorio
 
-Se consultó el historial de commits del repositorio para cada una de las 16 rutas SQL remotas sin archivo local canónico. La API de GitHub no devolvió commits para esas rutas. Esto significa que no se pudieron recuperar desde el historial de archivos de este repositorio; no demuestra que los SQL no existan en otra copia, rama, backup o fuente autorizada.
+Se consultó el historial de commits del repositorio para cada una de las 16 rutas SQL remotas sin archivo local canónico. La API de GitHub no devolvió commits para esas rutas. Esto significa que no se pudieron recuperar desde el historial de archivos de este repositorio; no demuestra que los SQL no existan en otra copia, rama, backup o fuente autorizada. También se revisaron las seis ramas existentes del repositorio; ninguna contiene esos archivos de migración faltantes.
 
 ## Interpretación y límites
 
