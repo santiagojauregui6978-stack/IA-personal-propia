@@ -88,10 +88,11 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
+          import re
           from pathlib import Path
 
           source = Path("supabase/functions/ia-personal-api/index.ts").read_text(encoding="utf-8")
-          model_context = re.search(r"const modelContext = \\{([\\s\\S]*?)\\n      \\};", source)
+          model_context = re.search(r"const modelContext = \{([\s\S]*?)\n      \};", source)
           context_block = model_context.group(1) if model_context else ""
           checks = {
               "el modelo recibe contexto filtrado": "JSON.stringify(modelContext)" in source and "JSON.stringify(persistentContext)" not in source,
