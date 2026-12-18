@@ -230,6 +230,7 @@ jobs:
             assert.equal(await authPage.locator('#messages .bubble.user').count(), 1, 'Al reabrir el historial debe recuperarse el mensaje del usuario');
             assert.equal(await authPage.locator('#messages .bubble.assistant').count(), 1, 'Al reabrir el historial debe recuperarse la respuesta');
             console.log('OK navegador Chromium: mensaje guardado, motor simulado respondió y el historial recuperó ambos mensajes');
+            console.log('INFO: persistencia y modelo simulados; no se consultaron Supabase ni Groq reales.');
             console.log('OK navegador Chromium: inicio autenticado simulado y chat ligado al proyecto');
 
             console.log('OK navegador Chromium: menú, navegación y cuadro de escritura');
