@@ -30,12 +30,12 @@ jobs:
           from pathlib import Path
 
           source = Path("supabase/functions/ia-personal-web/index.ts").read_text(encoding="utf-8")
-          match = re.search(r'const page = ("(?:\\\\.|[^"\\\\])*");\\s*const APP_PATH', source)
+          match = re.search(r'const page = ("(?:\\.|[^"\\])*");\s*const APP_PATH', source)
           if not match:
               raise SystemExit("No se pudo localizar la página HTML embebida")
 
           html = json.loads(match.group(1))
-          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script>", html, re.IGNORECASE)
+          scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", html, re.IGNORECASE)
           if not scripts:
               raise SystemExit("No se encontró el JavaScript de la PWA privada")
 
@@ -59,8 +59,8 @@ jobs:
           if missing:
               raise SystemExit("Faltan elementos esenciales: " + ", ".join(missing))
 
-          js = "\\n".join(scripts)
-          static_refs = set(re.findall(r"\\$\\(['\\"]([^'\\"]+)['\\"]\\)", js))
+          js = "\n".join(scripts)
+          static_refs = set(re.findall(r"\$\(['\"]([^'\"]+)['\"]\)", js))
           missing_refs = sorted(static_refs - set(parser.ids))
           if missing_refs:
               raise SystemExit("Referencias JS sin elemento HTML: " + ", ".join(missing_refs))
