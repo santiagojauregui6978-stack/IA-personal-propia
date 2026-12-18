@@ -79,7 +79,69 @@ jobs:
               raise SystemExit("Fallaron comprobaciones: " + ", ".join(failed))
 
           Path("/tmp/ia-personal-private-pwa.mjs").write_text(js, encoding="utf-8")
+          Path("/tmp/ia-personal-private-pwa.html").write_text(html, encoding="utf-8")
           print(f"HTML válido: {len(parser.ids)} IDs únicos; JavaScript extraído: {len(js)} caracteres")
           PY
       - name: Check JavaScript syntax
         run: node --check /tmp/ia-personal-private-pwa.mjs
+      - name: Install browser test tools
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install chromium
+      - name: Browser smoke test
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { createServer } from 'node:http';
+          import { readFile } from 'node:fs/promises';
+          import { chromium } from 'playwright';
+
+          const html = await readFile('/tmp/ia-personal-private-pwa.html', 'utf8');
+          const server = createServer((req, res) => {
+            res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+            res.end(html);
+          });
+          await new Promise(resolve => server.listen(4173, '127.0.0.1', resolve));
+          const browser = await chromium.launch({ headless: true });
+          try {
+            const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+            await page.route('https://esm.sh/@supabase/supabase-js@2', route => route.fulfill({
+              status: 200,
+              contentType: 'application/javascript',
+              headers: { 'access-control-allow-origin': '*' },
+              body: "export function createClient(){return {auth:{getSession:async()=>({data:{session:null}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})}}}"
+            }));
+            await page.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+            await page.waitForSelector('#login:not(.hidden)');
+
+            await page.locator('#login').evaluate(el => el.classList.add('hidden'));
+            await page.locator('#app').evaluate(el => el.classList.remove('hidden'));
+
+            await page.locator('#menuToggle').click();
+            assert.equal(await page.locator('#menuPanel').evaluate(el => el.classList.contains('hidden')), false, 'El menú debe abrir');
+            await page.locator('[data-screen="history"]').click();
+            assert.equal(await page.locator('#menuPanel').evaluate(el => el.classList.contains('hidden')), true, 'El menú debe cerrarse al navegar');
+            assert.equal(await page.locator('#screen-history').evaluate(el => el.classList.contains('hidden')), false, 'Debe abrir el historial');
+
+            await page.locator('[data-screen="chat"]').click();
+            await page.locator('#message').fill('x'.repeat(2500));
+            const longText = await page.locator('#message').evaluate(el => ({
+              height: Math.round(el.getBoundingClientRect().height),
+              scrollHeight: el.scrollHeight,
+              overflowY: getComputedStyle(el).overflowY
+            }));
+            assert.equal(longText.height, 180, 'El cuadro debe crecer hasta 180 px');
+            assert.ok(longText.scrollHeight > 180, 'El texto largo debe producir desplazamiento interno');
+            assert.equal(longText.overflowY, 'auto', 'El cuadro debe permitir desplazamiento interno');
+
+            await page.locator('#message').fill('Hola');
+            const shortHeight = await page.locator('#message').evaluate(el => Math.round(el.getBoundingClientRect().height));
+            assert.ok(shortHeight <= 60, 'El cuadro debe volver a su tamaño pequeño con texto corto');
+
+            console.log('OK navegador Chromium: menú, navegación y cuadro de escritura');
+            console.log(JSON.stringify({ longText, shortHeight }));
+          } finally {
+            await browser.close();
+            await new Promise(resolve => server.close(resolve));
+          }
+          JS
