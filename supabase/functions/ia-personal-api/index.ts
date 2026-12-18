@@ -27,6 +27,7 @@ async function proposeMemories(
   groqKey: string,
   model: string,
   conversationId: string,
+  projectScoped: boolean,
   userText: string,
 ): Promise<number> {
   if (userText.trim().length < 35) return 0;
@@ -59,17 +60,18 @@ async function proposeMemories(
     typeof item.evidence === "string" && typeof item.category === "string"
   );
   if (!items.length) return 0;
-  const [globalResult, projectResult] = await Promise.all([
-    supabase.rpc("ia_personal_create_memory_proposals", {
+  // Una conversación de proyecto solo puede proponer recuerdos dentro de ese proyecto.
+  // La memoria general queda reservada para conversaciones sin proyecto asociado.
+  if (projectScoped) {
+    const { data, error } = await supabase.rpc("ia_personal_create_project_memory_proposals", {
       p_conversation_id: conversationId, p_items: items
-    }),
-    supabase.rpc("ia_personal_create_project_memory_proposals", {
-      p_conversation_id: conversationId, p_items: items
-    }),
-  ]);
-  const globalCount = globalResult.error ? 0 : Number(globalResult.data?.[0]?.created_count ?? 0);
-  const projectCount = projectResult.error ? 0 : Number(projectResult.data?.[0]?.created_count ?? 0);
-  return globalCount + projectCount;
+    });
+    return error ? 0 : Number(data?.[0]?.created_count ?? 0);
+  }
+  const { data, error } = await supabase.rpc("ia_personal_create_memory_proposals", {
+    p_conversation_id: conversationId, p_items: items
+  });
+  return error ? 0 : Number(data?.[0]?.created_count ?? 0);
 }
 
 
@@ -423,8 +425,9 @@ Deno.serve(async (req: Request) => {
       const modelContext = {
         current_conversation_summary: typeof persistentContext.current_conversation_summary === "string"
           ? persistentContext.current_conversation_summary : "",
-        approved_memories: Array.isArray(persistentContext.approved_memories)
-          ? persistentContext.approved_memories : [],
+        // La memoria general no tiene scope por proyecto; no se comparte con chats de proyecto.
+        approved_memories: project ? [] : (Array.isArray(persistentContext.approved_memories)
+          ? persistentContext.approved_memories : []),
         project_context: projectContext,
       };
       const latestUserText = [...messages].reverse().find((m: {role:string;content:string}) => m.role === "user")?.content ?? "";
@@ -680,7 +683,7 @@ Deno.serve(async (req: Request) => {
       // Solo pueden habilitarse mediante configuración explícita después de aprobar
       // las condiciones de costo del proveedor.
       const memoryProposalsCreated = Deno.env.get("IA_ENABLE_AUTOMATIC_MEMORY_EXTRACTION") === "true"
-        ? await proposeMemories(supabase, groqKey, model, parts[1], lastUserText).catch(() => 0)
+        ? await proposeMemories(supabase, groqKey, model, parts[1], Boolean(project?.id), lastUserText).catch(() => 0)
         : 0;
       const summaryUpdated = Deno.env.get("IA_ENABLE_AUTOMATIC_SUMMARIES") === "true"
         ? await maybeUpdateConversationSummary(supabase, groqKey, model, parts[1]).catch(() => false)
