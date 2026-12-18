@@ -92,6 +92,7 @@ jobs:
           from pathlib import Path
 
           source = Path("supabase/functions/ia-personal-api/index.ts").read_text(encoding="utf-8")
+          scope_patch = Path("supabase/patches/20261218-guard-global-memory-proposal-scope.sql").read_text(encoding="utf-8")
           model_context = re.search(r"const modelContext = \{([\s\S]*?)\n      \};", source)
           context_block = model_context.group(1) if model_context else ""
           checks = {
@@ -114,6 +115,11 @@ jobs:
               "sin clave del proveedor, chat bloqueado": 'error: "ai_provider_not_configured"' in source,
               "límite de proveedor 429 reconocido": 'error: "groq_free_limit_reached"' in source,
               "protección de frecuencia requerida": 'chat_rate_limit_unavailable' in source,
+              "parche SQL exige conversación general": "if v_project_id is not null then" in scope_patch and "conversation_scope_mismatch" in scope_patch,
+              "parche SQL valida propietario autenticado": "v_owner := auth.uid()" in scope_patch and "c.owner_id = v_owner" in scope_patch,
+              "parche SQL preserva el límite de propuestas": "jsonb_array_length(p_items) > 3" in scope_patch,
+              "parche SQL no altera permisos": not re.search(r"\\b(grant|revoke)\\b", scope_patch, re.IGNORECASE),
+              "parche SQL advierte que no debe ejecutarse directamente": "NO EJECUTAR DIRECTAMENTE EN PRODUCCION" in scope_patch,
           }
           for name, passed in checks.items():
               print(("OK  " if passed else "FAIL ") + name)
