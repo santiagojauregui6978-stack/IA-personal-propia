@@ -1,0 +1,85 @@
+name: Validate private PWA source
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/ia-personal-web/index.ts"
+      - ".github/workflows/validate-private-pwa-pr.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extract and validate private PWA
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          source = Path("supabase/functions/ia-personal-web/index.ts").read_text(encoding="utf-8")
+          match = re.search(r'const page = ("(?:\\\\.|[^"\\\\])*");\\s*const APP_PATH', source)
+          if not match:
+              raise SystemExit("No se pudo localizar la página HTML embebida")
+
+          html = json.loads(match.group(1))
+          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script>", html, re.IGNORECASE)
+          if not scripts:
+              raise SystemExit("No se encontró el JavaScript de la PWA privada")
+
+          class IdCollector(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = []
+              def handle_starttag(self, tag, attrs):
+                  for key, value in attrs:
+                      if key == "id" and value:
+                          self.ids.append(value)
+
+          parser = IdCollector()
+          parser.feed(html)
+          duplicates = sorted({item for item in parser.ids if parser.ids.count(item) > 1})
+          if duplicates:
+              raise SystemExit("IDs HTML duplicados: " + ", ".join(duplicates))
+
+          required_ids = {"menuToggle", "menuPanel", "message", "send", "screen-chat"}
+          missing = sorted(required_ids - set(parser.ids))
+          if missing:
+              raise SystemExit("Faltan elementos esenciales: " + ", ".join(missing))
+
+          js = "\\n".join(scripts)
+          static_refs = set(re.findall(r"\\$\\(['\\"]([^'\\"]+)['\\"]\\)", js))
+          missing_refs = sorted(static_refs - set(parser.ids))
+          if missing_refs:
+              raise SystemExit("Referencias JS sin elemento HTML: " + ", ".join(missing_refs))
+
+          checks = {
+              "menú desplegable": 'id="menuToggle"' in html and 'id="menuPanel"' in html,
+              "cuadro de escritura con límite de 180 px": "max-height:180px" in html and "Math.min(field.scrollHeight,180)" in js,
+              "ajuste al escribir": "addEventListener('input',resizeComposer)" in js,
+              "chat inicial vinculado al proyecto": "project_id:homeProject.id" in js and "startup-chat" in js,
+              "chat nuevo vinculado al proyecto": "createOnce('/conversations',{title:'Nueva conversación',project_id:homeProject.id}" in js,
+          }
+          failed = [name for name, passed in checks.items() if not passed]
+          for name, passed in checks.items():
+              print(("OK  " if passed else "FAIL ") + name)
+          if failed:
+              raise SystemExit("Fallaron comprobaciones: " + ", ".join(failed))
+
+          Path("/tmp/ia-personal-private-pwa.mjs").write_text(js, encoding="utf-8")
+          print(f"HTML válido: {len(parser.ids)} IDs únicos; JavaScript extraído: {len(js)} caracteres")
+          PY
+      - name: Check JavaScript syntax
+        run: node --check /tmp/ia-personal-private-pwa.mjs
