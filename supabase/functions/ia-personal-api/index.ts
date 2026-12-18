@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { selectRecentProjectConversationCandidates } from "./project-scope.js";
 
 function validUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -440,11 +441,9 @@ Deno.serve(async (req: Request) => {
       if (project && typeof project.id === "string") {
         const { data: conversations, error: conversationsError } = await supabase.rpc("ia_personal_list_conversations");
         if (!conversationsError && Array.isArray(conversations)) {
-          const candidates = conversations
-            .filter((conversation: any) =>
-              conversation.project_id === project.id && conversation.id !== parts[1]
-            )
-            .slice(0, 3);
+          const candidates = selectRecentProjectConversationCandidates(
+            conversations, project.id, parts[1]
+          );
           const summaries = await Promise.all(candidates.map(async (conversation: any) => {
             const { data: summaryInput, error: summaryError } = await supabase.rpc(
               "ia_personal_get_project_conversation_summary_input",
