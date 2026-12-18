@@ -422,6 +422,34 @@ Deno.serve(async (req: Request) => {
       const projectContext = persistentContext.project_context ?? null;
       const project = projectContext?.project ?? null;
       const projectTasks = Array.isArray(projectContext?.tasks) ? projectContext.tasks : [];
+      // Recupera continuidad solo de conversaciones anteriores del mismo proyecto.
+      // La lista y cada resumen se consultan con la sesión autenticada; no se envían mensajes crudos.
+      let recentProjectConversations: Array<{ title: string; summary: string; updated_at: string }> = [];
+      if (project && typeof project.id === "string") {
+        const { data: conversations, error: conversationsError } = await supabase.rpc("ia_personal_list_conversations");
+        if (!conversationsError && Array.isArray(conversations)) {
+          const candidates = conversations
+            .filter((conversation: any) =>
+              conversation.project_id === project.id && conversation.id !== parts[1]
+            )
+            .slice(0, 3);
+          const summaries = await Promise.all(candidates.map(async (conversation: any) => {
+            const { data: summaryInput, error: summaryError } = await supabase.rpc(
+              "ia_personal_get_conversation_summary_input",
+              { p_conversation_id: conversation.id }
+            );
+            if (summaryError || typeof summaryInput?.summary !== "string" || summaryInput.summary.trim().length < 30) {
+              return null;
+            }
+            return {
+              title: typeof conversation.title === "string" ? conversation.title.slice(0, 120) : "Conversación anterior",
+              summary: summaryInput.summary.slice(0, 1800),
+              updated_at: typeof conversation.updated_at === "string" ? conversation.updated_at : "",
+            };
+          }));
+          recentProjectConversations = summaries.filter((item): item is NonNullable<typeof item> => item !== null);
+        }
+      }
       const modelContext = {
         current_conversation_summary: typeof persistentContext.current_conversation_summary === "string"
           ? persistentContext.current_conversation_summary : "",
@@ -429,6 +457,7 @@ Deno.serve(async (req: Request) => {
         approved_memories: project ? [] : (Array.isArray(persistentContext.approved_memories)
           ? persistentContext.approved_memories : []),
         project_context: projectContext,
+        recent_project_conversations: recentProjectConversations,
       };
       const latestUserText = [...messages].reverse().find((m: {role:string;content:string}) => m.role === "user")?.content ?? "";
       const explicitProjectAction = /\b(agreg[aá]|cre[aá]|registr[aá]|añad[ií]|sum[aá]|incorpor[aá]|actualiz[aá]|guard[aá]|modific[aá]|cambi[aá]|complet[aá]|paus[aá]|inici[aá]|rean[uú]d[aá])\b/i.test(latestUserText)
