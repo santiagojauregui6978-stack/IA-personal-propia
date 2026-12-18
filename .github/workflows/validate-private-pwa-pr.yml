@@ -155,6 +155,9 @@ jobs:
               'Canal de lanzamiento'
             ];
             let createdConversation = null;
+            const storedMessages = [];
+            let savedMessageRequest = null;
+            let chatRequestCount = 0;
             await authPage.route('https://esm.sh/@supabase/supabase-js@2', route => route.fulfill({
               status: 200,
               contentType: 'application/javascript',
@@ -181,7 +184,20 @@ jobs:
                 createdConversation = JSON.parse(request.postData() || '{}');
                 return json({ conversation: { id: 'conversation-test', title: 'Nueva conversación', project_id: createdConversation.project_id } });
               }
-              if (path === '/conversations/conversation-test/messages') return json({ messages: [] });
+              if (path === '/conversations/conversation-test/messages' && request.method() === 'GET') return json({ messages: storedMessages });
+              if (path === '/conversations/conversation-test/messages' && request.method() === 'POST') {
+                savedMessageRequest = JSON.parse(request.postData() || '{}');
+                assert.match(savedMessageRequest.request_id || '', /^[0-9a-f-]{36}$/i, 'El mensaje debe llevar una clave de idempotencia');
+                assert.equal(typeof savedMessageRequest.content, 'string');
+                storedMessages.push({ id: 'user-message-test', role: 'user', content: savedMessageRequest.content });
+                return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ message: storedMessages.at(-1) }) });
+              }
+              if (path === '/conversations/conversation-test/chat' && request.method() === 'POST') {
+                chatRequestCount++;
+                assert.equal(storedMessages.at(-1)?.role, 'user', 'El motor solo debe recibir el turno después de guardar el mensaje');
+                storedMessages.push({ id: 'assistant-message-test', role: 'assistant', content: 'Respuesta simulada: recibí tu mensaje.' });
+                return json({ reply: storedMessages.at(-1).content, model: 'mock-model', memory_proposals_created: 0, summary_updated: false });
+              }
               if (path === '/conversations/conversation-test/summary') return json({ summary: null });
               if (path === '/tasks') return json({ tasks: [] });
               if (path === '/memories') return json({ memories: [] });
@@ -199,6 +215,21 @@ jobs:
             assert.equal(createdConversation?.project_id, 'project-home', 'El chat inicial debe crearse dentro del proyecto principal');
             assert.match(createdConversation?.request_id || '', /^[0-9a-f-]{36}$/i, 'La creación debe llevar una clave de idempotencia');
             assert.equal(await authPage.locator('#chatTitle').textContent(), 'Nueva conversación');
+
+            await authPage.locator('#message').fill('Probando conversación completa');
+            await authPage.locator('#send').click();
+            await authPage.waitForFunction(() => [...document.querySelectorAll('#messages .bubble.assistant')].some(el => el.textContent.includes('Respuesta simulada')));
+            assert.equal(savedMessageRequest?.content, 'Probando conversación completa', 'El texto escrito debe guardarse antes de pedir respuesta');
+            assert.equal(chatRequestCount, 1, 'Debe invocarse una sola respuesta del motor');
+            assert.equal(storedMessages.length, 2, 'El mock debe conservar el mensaje del usuario y la respuesta');
+
+            await authPage.locator('#menuToggle').click();
+            await authPage.locator('[data-screen="history"]').click();
+            await authPage.locator('#chatlist .chatitem').click();
+            await authPage.waitForFunction(() => [...document.querySelectorAll('#messages .bubble.assistant')].some(el => el.textContent.includes('Respuesta simulada')));
+            assert.equal(await authPage.locator('#messages .bubble.user').count(), 1, 'Al reabrir el historial debe recuperarse el mensaje del usuario');
+            assert.equal(await authPage.locator('#messages .bubble.assistant').count(), 1, 'Al reabrir el historial debe recuperarse la respuesta');
+            console.log('OK navegador Chromium: mensaje guardado, motor simulado respondió y el historial recuperó ambos mensajes');
             console.log('OK navegador Chromium: inicio autenticado simulado y chat ligado al proyecto');
 
             console.log('OK navegador Chromium: menú, navegación y cuadro de escritura');
