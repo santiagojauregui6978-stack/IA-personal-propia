@@ -34,3 +34,10 @@ No se permiten:
 ## Condición para habilitar un servicio
 
 Solo se habilita después de que el propietario conozca y apruebe el costo fijo mensual total. Si el proveedor no ofrece una modalidad compatible con esta política, se descarta y se busca una alternativa gratuita o de suscripción fija.
+
+## Controles de llamadas secundarias (18-12-2026)
+
+- La extracción automática de recuerdos queda desactivada por defecto. Solo se ejecuta si el entorno configura explícitamente `IA_ENABLE_AUTOMATIC_MEMORY_EXTRACTION=true`.
+- La actualización automática de resúmenes queda desactivada por defecto. Solo se ejecuta si el entorno configura explícitamente `IA_ENABLE_AUTOMATIC_SUMMARIES=true`.
+- No configurar esas variables hasta verificar y aprobar las condiciones de costo del proveedor. La respuesta principal del chat sigue siendo una llamada separada y también requiere autorización económica antes de usar un proveedor real.
+- Estos interruptores reducen llamadas secundarias; no garantizan por sí solos que el proveedor principal no genere cargos.
