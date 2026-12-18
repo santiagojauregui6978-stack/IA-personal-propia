@@ -92,6 +92,8 @@ jobs:
           from pathlib import Path
 
           source = Path("supabase/functions/ia-personal-api/index.ts").read_text(encoding="utf-8")
+          project_scope = Path("supabase/functions/ia-personal-api/project-scope.mjs").read_text(encoding="utf-8")
+          project_scope_tests = Path("tests/project-scope.test.mjs").read_text(encoding="utf-8")
           scope_patch = Path("supabase/patches/20261218-guard-global-memory-proposal-scope.sql").read_text(encoding="utf-8")
           summary_patch = Path("supabase/patches/20261218-guard-project-summary-scope.sql").read_text(encoding="utf-8")
           model_context = re.search(r"const modelContext = \{([\s\S]*?)\n      \};", source)
@@ -105,9 +107,11 @@ jobs:
               "el alcance de memoria depende del proyecto activo": "Boolean(project?.id)" in source,
               "contexto filtrado excluye conversaciones recientes globales": "recent_conversations" not in context_block,
               "contexto filtrado excluye tareas globales": "active_tasks" not in context_block,
-              "continuidad recupera solo conversaciones del proyecto activo": "conversation.project_id === project.id" in source,
-              "continuidad excluye la conversación actual": "conversation.id !== parts[1]" in source,
-              "continuidad limita el historial a tres resúmenes": ".slice(0, 3)" in source,
+              "API utiliza filtro puro de conversaciones por proyecto": "selectRecentProjectConversationCandidates(" in source,
+              "continuidad filtra por project_id exacto": "conversation?.project_id === projectId" in project_scope,
+              "continuidad excluye la conversación actual": "conversation?.id !== currentConversationId" in project_scope,
+              "continuidad limita el historial a tres resúmenes": ".slice(0, 3)" in project_scope,
+              "pruebas cubren proyectos A y B separados": "A no recibe conversaciones del proyecto B" in project_scope_tests and "B no recibe conversaciones del proyecto A" in project_scope_tests,
               "continuidad envía solo resumen acotado y no mensajes crudos": "summary: summaryInput.summary.slice(0, 1800)" in source and "recent_project_conversations: recentProjectConversations" in context_block,
               "extracción de recuerdos desactivada salvo habilitación explícita": 'Deno.env.get("IA_ENABLE_AUTOMATIC_MEMORY_EXTRACTION") === "true"' in source,
               "resúmenes desactivados salvo habilitación explícita": 'Deno.env.get("IA_ENABLE_AUTOMATIC_SUMMARIES") === "true"' in source,
