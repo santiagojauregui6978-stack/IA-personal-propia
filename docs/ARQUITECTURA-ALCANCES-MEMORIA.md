@@ -17,6 +17,11 @@ La memoria personal general y la memoria de cada proyecto son ámbitos distintos
 - Las propuestas automáticas de conversaciones de proyecto se dirigen a `ia_personal_create_project_memory_proposals`; las conversaciones generales usan `ia_personal_create_memory_proposals`.
 - La extracción automática y la actualización automática de resúmenes permanecen desactivadas salvo habilitación explícita.
 
+- La función remota `public.ia_personal_create_memory_proposals(uuid,jsonb)` está como `SECURITY INVOKER`, con `search_path` vacío, propietaria `postgres` y ACL observada `{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}`.
+- La definición remota actual valida que la conversación pertenezca al propietario, pero no comprueba que `project_id IS NULL`. Por eso una llamada directa a esa RPC podría proponer como general una memoria nacida en una conversación de proyecto, aunque la API hoy elija la RPC correcta.
+- El parche de revisión agrega la lectura de `project_id` y rechaza conversaciones de proyecto con `conversation_scope_mismatch`. Se comparó su cuerpo con la función remota: fuera de la declaración auxiliar y del nuevo control de alcance, el cuerpo restante coincide tras normalizar espacios y comentarios. No contiene sentencias `GRANT` ni `REVOKE`; la ACL actual quedó documentada para verificar su conservación.
+- El parche sigue sin ejecutarse. Esta inspección no altera la base ni confirma comportamiento de runtime bajo sesiones reales.
+
 Esta descripción refleja el código de la rama auditada y las definiciones SQL consultadas en modo de solo lectura. No implica que las PR estén fusionadas ni desplegadas.
 
 ## Regla funcional deseada
