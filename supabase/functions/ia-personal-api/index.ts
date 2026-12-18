@@ -417,8 +417,8 @@ Deno.serve(async (req: Request) => {
       const actionRequestId = typeof latestUserMessage?.id === "string" && validUuid(latestUserMessage.id)
         ? latestUserMessage.id : null;
       const model = Deno.env.get("GROQ_MODEL") ?? "openai/gpt-oss-20b";
-      // El contexto que devuelve la RPC incluye conversaciones y tareas de otros proyectos.
-      // No se las pasamos al modelo: solo memoria personal aprobada y el proyecto de esta conversación.
+      // La RPC devuelve datos globales y de proyecto. En chats de proyecto solo se transmite ese proyecto;
+      // la memoria general se reserva para chats sin proyecto hasta contar con scopes explícitos.
       const projectContext = persistentContext.project_context ?? null;
       const project = projectContext?.project ?? null;
       const projectTasks = Array.isArray(projectContext?.tasks) ? projectContext.tasks : [];
