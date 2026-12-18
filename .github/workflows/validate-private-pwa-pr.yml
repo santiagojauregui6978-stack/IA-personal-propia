@@ -123,6 +123,7 @@ jobs:
             assert.equal(await page.locator('#menuPanel').evaluate(el => el.classList.contains('hidden')), true, 'El menú debe cerrarse al navegar');
             assert.equal(await page.locator('#screen-history').evaluate(el => el.classList.contains('hidden')), false, 'Debe abrir el historial');
 
+            await page.locator('#menuToggle').click();
             await page.locator('[data-screen="chat"]').click();
             await page.locator('#message').fill('x'.repeat(2500));
             const longText = await page.locator('#message').evaluate(el => ({
