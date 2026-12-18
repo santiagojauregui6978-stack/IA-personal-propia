@@ -80,6 +80,7 @@ Pueden usar memoria personal general y contexto general. No deben incorporar aut
 
 - `supabase/patches/20261218-guard-project-summary-scope.sql` redefine la RPC general para rechazar conversaciones con proyecto y agrega una RPC de proyecto que valida propietario y coincidencia exacta del proyecto esperado.
 - La API, la continuidad entre conversaciones y la interfaz solicitan resúmenes con el alcance correspondiente.
+- El filtro de conversaciones anteriores se extrajo a `project-scope.mjs` y tiene pruebas automatizadas que comprueban que A no recibe B, B no recibe A, se excluye el chat actual y se limita a tres resúmenes. Estas pruebas ejercitan el filtro real usado por la API, no una copia simulada.
 - El parche conserva la ACL de la función general mediante `CREATE OR REPLACE`; la nueva RPC revoca ejecución a `PUBLIC` y la concede a `authenticated`.
 - Es un parche de revisión, no una migración formal. No se ejecutó ni se desplegó. Requiere recuperar/reconciliar el historial de migraciones, revisión de grants y pruebas en entorno aislado antes de cualquier aplicación autorizada.
 
