@@ -88,10 +88,21 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
+          import re
           from pathlib import Path
 
           source = Path("supabase/functions/ia-personal-api/index.ts").read_text(encoding="utf-8")
+          model_context = re.search(r"const modelContext = \{([\s\S]*?)\n      \};", source)
+          context_block = model_context.group(1) if model_context else ""
           checks = {
+              "el modelo recibe contexto filtrado": "JSON.stringify(modelContext)" in source and "JSON.stringify(persistentContext)" not in source,
+              "contexto filtrado conserva memoria personal aprobada en chats generales": "approved_memories: project ? []" in context_block,
+              "contexto filtrado conserva solo el proyecto actual": "project_context: projectContext" in context_block,
+              "los chats de proyecto no reciben memoria global": "approved_memories: project ? []" in context_block,
+              "los chats de proyecto guardan propuestas solo en su proyecto": "if (projectScoped)" in source and source.index("if (projectScoped)") < source.index("ia_personal_create_project_memory_proposals") < source.index("ia_personal_create_memory_proposals"),
+              "el alcance de memoria depende del proyecto activo": "Boolean(project?.id)" in source,
+              "contexto filtrado excluye conversaciones recientes globales": "recent_conversations" not in context_block,
+              "contexto filtrado excluye tareas globales": "active_tasks" not in context_block,
               "extracción de recuerdos desactivada salvo habilitación explícita": 'Deno.env.get("IA_ENABLE_AUTOMATIC_MEMORY_EXTRACTION") === "true"' in source,
               "resúmenes desactivados salvo habilitación explícita": 'Deno.env.get("IA_ENABLE_AUTOMATIC_SUMMARIES") === "true"' in source,
               "una sola ubicación de invocación de extracción": source.count("await proposeMemories(") == 1,
