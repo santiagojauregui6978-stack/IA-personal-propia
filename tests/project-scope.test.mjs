@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectRecentProjectConversationCandidates } from "../supabase/functions/ia-personal-api/project-scope.js";
+import { selectRecentProjectConversationCandidates } from "../supabase/functions/ia-personal-api/project-scope.mjs";
 
 test("A no recibe conversaciones del proyecto B ni conversaciones generales", () => {
   const conversations = [
