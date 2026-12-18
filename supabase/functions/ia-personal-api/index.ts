@@ -667,8 +667,15 @@ Deno.serve(async (req: Request) => {
       if (saveError) return reply(500, { error: "assistant_save_failed", message: "La respuesta llegó, pero no se pudo guardar en el historial." });
       // Memory suggestions are best-effort: never block the chat reply if extraction fails.
       const lastUserText = [...messages].reverse().find((m: {role:string;content:string}) => m.role === "user")?.content ?? "";
-      const memoryProposalsCreated = await proposeMemories(supabase, groqKey, model, parts[1], lastUserText).catch(() => 0);
-      const summaryUpdated = await maybeUpdateConversationSummary(supabase, groqKey, model, parts[1]).catch(() => false);
+      // Las llamadas secundarias al proveedor quedan desactivadas por defecto.
+      // Solo pueden habilitarse mediante configuración explícita después de aprobar
+      // las condiciones de costo del proveedor.
+      const memoryProposalsCreated = Deno.env.get("IA_ENABLE_AUTOMATIC_MEMORY_EXTRACTION") === "true"
+        ? await proposeMemories(supabase, groqKey, model, parts[1], lastUserText).catch(() => 0)
+        : 0;
+      const summaryUpdated = Deno.env.get("IA_ENABLE_AUTOMATIC_SUMMARIES") === "true"
+        ? await maybeUpdateConversationSummary(supabase, groqKey, model, parts[1]).catch(() => false)
+        : false;
       return reply(200, { reply: answer, model, message: saved?.[0] ?? null, memory_proposals_created: memoryProposalsCreated, summary_updated: summaryUpdated });
     }
     return reply(404, { error: "not_found", path });
