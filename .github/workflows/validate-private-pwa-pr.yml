@@ -6,6 +6,8 @@ on:
       - "supabase/functions/ia-personal-web/index.ts"
       - "supabase/functions/ia-personal-api/index.ts"
       - "docs/**"
+      - "supabase/patches/**"
+      - "tests/**"
       - ".github/workflows/validate-private-pwa-pr.yml"
   workflow_dispatch:
 
@@ -96,6 +98,7 @@ jobs:
           project_scope_tests = Path("tests/project-scope.test.mjs").read_text(encoding="utf-8")
           scope_patch = Path("supabase/patches/20261218-guard-global-memory-proposal-scope.sql").read_text(encoding="utf-8")
           summary_patch = Path("supabase/patches/20261218-guard-project-summary-scope.sql").read_text(encoding="utf-8")
+          chat_context_patch = Path("supabase/patches/20261218-guard-chat-context-scope.sql").read_text(encoding="utf-8")
           model_context = re.search(r"const modelContext = \{([\s\S]*?)\n      \};", source)
           context_block = model_context.group(1) if model_context else ""
           checks = {
@@ -132,6 +135,12 @@ jobs:
               "API selecciona RPC de resumen por alcance": 'projectId\n    ? await supabase.rpc("ia_personal_get_project_conversation_summary_input"' in source,
               "interfaz envía el proyecto al pedir resumen": "project_id='+encodeURIComponent(conversation.project_id)" in Path("supabase/functions/ia-personal-web/index.ts").read_text(encoding="utf-8"),
               "parche de resumen no se ejecuta automáticamente": "NO EJECUTAR DIRECTAMENTE EN PRODUCCION" in summary_patch,
+              "contexto SQL general restringe chats recientes a project_id null": "and c.project_id is null" in chat_context_patch,
+              "contexto SQL general restringe tareas a project_id null": "and tt.project_id is null" in chat_context_patch,
+              "contexto SQL de proyecto deja vacías colecciones globales": "else" in chat_context_patch and "approved_memories" in chat_context_patch,
+              "contexto SQL de proyecto solo agrega el proyecto actual": "else public.ia_personal_get_project_context(v_project_id) end" in chat_context_patch,
+              "parche de contexto advierte que no debe ejecutarse": "NO EJECUTAR DIRECTAMENTE EN PRODUCCION" in chat_context_patch,
+              "parche de contexto no cambia permisos": "grant execute" not in chat_context_patch.lower() and "revoke " not in chat_context_patch.lower(),
               "permisos de nueva RPC limitados a authenticated": "revoke all on function public.ia_personal_get_project_conversation_summary_input(uuid,uuid) from public;" in summary_patch and "grant execute on function public.ia_personal_get_project_conversation_summary_input(uuid,uuid) to authenticated;" in summary_patch,
           }
           for name, passed in checks.items():
