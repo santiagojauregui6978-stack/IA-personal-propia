@@ -14,7 +14,7 @@ La memoria personal general y la memoria de cada proyecto son ámbitos distintos
 - `ia_personal_get_chat_context` devuelve a la API recuerdos generales, conversaciones recientes y tareas generales, además del contexto del proyecto actual.
 - La API de chat filtra ese resultado antes de construir el contexto del modelo: en una conversación de proyecto envía el contexto de ese proyecto y no envía recuerdos generales; tampoco envía las conversaciones o tareas globales.
 - La API recupera continuidad solo de conversaciones cuyo `project_id` coincide exactamente con el proyecto activo.
-- La RPC `ia_personal_get_conversation_summary_input(uuid)` valida que la conversación pertenezca al propietario, pero no recibe ni valida un `project_id`. La API la invoca solo después de filtrar conversaciones por el proyecto activo, por lo que el flujo actual del asistente mantiene el aislamiento. Sin embargo, una llamada directa de un usuario autenticado a esa RPC puede consultar el resumen de cualquiera de sus propias conversaciones, incluso de otro proyecto. Es una limitación de aislamiento a nivel RPC que debe corregirse en una migración futura (por ejemplo, incorporando y validando el `project_id` esperado) antes de considerar completo el aislamiento de extremo a extremo.
+La RPC `ia_personal_get_conversation_summary_input(uuid)` valida propietario, pero no recibe alcance. La defensa preparada la limita a conversaciones generales (`project_id IS NULL`). Para conversaciones de proyecto, la API y la interfaz usan `ia_personal_get_project_conversation_summary_input(uuid,uuid)`, que exige que el `project_id` esperado coincida exactamente con el de la conversación. Esto evita errores de alcance en las llamadas de continuidad y de resumen; el propietario sigue pudiendo consultar sus propios proyectos indicando el identificador correspondiente, pero una llamada no puede disfrazar una conversación de otro proyecto como perteneciente al proyecto activo.
 - Las propuestas automáticas de conversaciones de proyecto se dirigen a `ia_personal_create_project_memory_proposals`; las conversaciones generales usan `ia_personal_create_memory_proposals`.
 - La extracción automática y la actualización automática de resúmenes permanecen desactivadas salvo habilitación explícita.
 
@@ -72,9 +72,16 @@ Pueden usar memoria personal general y contexto general. No deben incorporar aut
 - Mantener la defensa equivalente en la función de propuestas de proyecto: exigir una conversación asociada a un proyecto válido y guardar usando ese proyecto, nunca uno recibido libremente del cliente.
 - Definir un mecanismo explícito y auditable para marcar recuerdos personales como transversales. No inferirlo únicamente por categoría, etiquetas o palabras del contenido.
 - Actualizar el constructor de contexto para incluir en chats de proyecto solo recuerdos transversales aprobados y el proyecto exacto.
-- Reforzar `ia_personal_get_conversation_summary_input` para que valide el `project_id` esperado, sin dejar una vía RPC autenticada que permita leer resúmenes propios de otros proyectos.
+- Limitar `ia_personal_get_conversation_summary_input` a conversaciones generales y usar `ia_personal_get_project_conversation_summary_input` para conversaciones de proyecto, validando el identificador esperado en cada llamada.
 - Añadir pruebas con dos proyectos independientes y una memoria transversal: A no recibe B; B no recibe A; ambos reciben solo la memoria transversal aprobada.
 - Probar también intentos de invocar directamente las RPC de propuestas con una conversación del alcance equivocado.
+
+## Parche de revisión adicional (18-12-2026)
+
+- `supabase/patches/20261218-guard-project-summary-scope.sql` redefine la RPC general para rechazar conversaciones con proyecto y agrega una RPC de proyecto que valida propietario y coincidencia exacta del proyecto esperado.
+- La API, la continuidad entre conversaciones y la interfaz solicitan resúmenes con el alcance correspondiente.
+- El parche conserva la ACL de la función general mediante `CREATE OR REPLACE`; la nueva RPC revoca ejecución a `PUBLIC` y la concede a `authenticated`.
+- Es un parche de revisión, no una migración formal. No se ejecutó ni se desplegó. Requiere recuperar/reconciliar el historial de migraciones, revisión de grants y pruebas en entorno aislado antes de cualquier aplicación autorizada.
 
 ## Plan seguro de implementación
 
