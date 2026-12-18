@@ -139,6 +139,59 @@ jobs:
             const shortHeight = await page.locator('#message').evaluate(el => Math.round(el.getBoundingClientRect().height));
             assert.ok(shortHeight <= 60, 'El cuadro debe volver a su tamaño pequeño con texto corto');
 
+            const authPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+            const seedTitles = [
+              'Propósito central',
+              'Memoria compartida entre voz y escritura',
+              'Retomar trabajos interrumpidos',
+              'Sin costos inesperados',
+              'Atención multi-rubro',
+              'Modelo de ingresos',
+              'Automatización comercial',
+              'Canal de lanzamiento'
+            ];
+            let createdConversation = null;
+            await authPage.route('https://esm.sh/@supabase/supabase-js@2', route => route.fulfill({
+              status: 200,
+              contentType: 'application/javascript',
+              headers: { 'access-control-allow-origin': '*' },
+              body: "export function createClient(){return {auth:{getSession:async()=>({data:{session:{access_token:'test-token',user:{id:'test-user'}}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})}}}"
+            }));
+            await authPage.route('**/functions/v1/ia-personal-api**', async route => {
+              const request = route.request();
+              const url = new URL(request.url());
+              const path = url.pathname.replace('/functions/v1/ia-personal-api', '');
+              const json = value => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(value) });
+
+              if (path === '/projects' && request.method() === 'GET') {
+                return json({ projects: [
+                  { id: 'project-home', slug: 'ia-personal-propia', name: 'IA Personal Propia', description: 'Cerebro central', status: 'active' },
+                  { id: 'project-sales', slug: 'vendedor-ia', name: 'Vendedor IA', description: 'Ventas', status: 'active' }
+                ] });
+              }
+              if (/^\/projects\/[^/]+\/context$/.test(path)) {
+                return json({ context: { memory: seedTitles.map(title => ({ title })), tasks: [] } });
+              }
+              if (path === '/conversations' && request.method() === 'GET') return json({ conversations: [] });
+              if (path === '/conversations' && request.method() === 'POST') {
+                createdConversation = JSON.parse(request.postData() || '{}');
+                return json({ conversation: { id: 'conversation-test', title: 'Nueva conversación', project_id: createdConversation.project_id } });
+              }
+              if (path === '/conversations/conversation-test/messages') return json({ messages: [] });
+              if (path === '/conversations/conversation-test/summary') return json({ summary: null });
+              if (path === '/tasks') return json({ tasks: [] });
+              if (path === '/memories') return json({ memories: [] });
+              if (path === '/memory-proposals') return json({ proposals: [] });
+              return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'mock_route_not_found', path }) });
+            });
+
+            await authPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+            await authPage.waitForFunction(() => document.querySelector('#chatSubtitle')?.textContent.includes('Proyecto: IA Personal Propia'));
+            assert.equal(createdConversation?.project_id, 'project-home', 'El chat inicial debe crearse dentro del proyecto principal');
+            assert.match(createdConversation?.request_id || '', /^[0-9a-f-]{36}$/i, 'La creación debe llevar una clave de idempotencia');
+            assert.equal(await authPage.locator('#chatTitle').textContent(), 'Nueva conversación');
+            console.log('OK navegador Chromium: inicio autenticado simulado y chat ligado al proyecto');
+
             console.log('OK navegador Chromium: menú, navegación y cuadro de escritura');
             console.log(JSON.stringify({ longText, shortHeight }));
           } finally {
