@@ -159,7 +159,7 @@ jobs:
               status: 200,
               contentType: 'application/javascript',
               headers: { 'access-control-allow-origin': '*' },
-              body: "export function createClient(){return {auth:{getSession:async()=>({data:{session:{access_token:'test-token',user:{id:'test-user'}}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})}}}"
+              body: "export function createClient(){let session=null;let listener=()=>{};return {auth:{getSession:async()=>({data:{session}}),onAuthStateChange:callback=>{listener=callback;return {data:{subscription:{unsubscribe(){}}}}},signInWithPassword:async()=>{session={access_token:'test-token',user:{id:'test-user'}};listener('SIGNED_IN',session);return {data:{session},error:null}}}}}"
             }));
             await authPage.route('**/functions/v1/ia-personal-api**', async route => {
               const request = route.request();
@@ -190,6 +190,11 @@ jobs:
             });
 
             await authPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+            await authPage.waitForSelector('#login:not(.hidden)');
+            assert.equal(await authPage.locator('#app').evaluate(el => el.classList.contains('hidden')), true, 'La pantalla privada no debe abrir antes del inicio de sesión');
+            await authPage.locator('#email').fill('propietario@example.test');
+            await authPage.locator('#password').fill('clave-de-prueba');
+            await authPage.locator('#signin').click();
             await authPage.waitForFunction(() => document.querySelector('#chatSubtitle')?.textContent.includes('Proyecto: IA Personal Propia'));
             assert.equal(createdConversation?.project_id, 'project-home', 'El chat inicial debe crearse dentro del proyecto principal');
             assert.match(createdConversation?.request_id || '', /^[0-9a-f-]{36}$/i, 'La creación debe llevar una clave de idempotencia');
