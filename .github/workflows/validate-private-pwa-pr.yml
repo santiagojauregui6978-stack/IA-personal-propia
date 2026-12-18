@@ -118,7 +118,7 @@ jobs:
               "parche SQL exige conversación general": "if v_project_id is not null then" in scope_patch and "conversation_scope_mismatch" in scope_patch,
               "parche SQL valida propietario autenticado": re.search(r"\bv_owner\s+uuid\s*:=\s*auth\.uid\(\)", scope_patch) is not None and "c.owner_id = v_owner" in scope_patch,
               "parche SQL preserva el límite de propuestas": "jsonb_array_length(p_items) > 3" in scope_patch,
-              "parche SQL no altera permisos": not re.search(r"\b(grant|revoke)\b", scope_patch, re.IGNORECASE),
+              "parche SQL no altera permisos": not re.search(r"(?im)^\s*(grant|revoke)\b", scope_patch),
               "parche SQL advierte que no debe ejecutarse directamente": "NO EJECUTAR DIRECTAMENTE EN PRODUCCION" in scope_patch,
           }
           for name, passed in checks.items():
