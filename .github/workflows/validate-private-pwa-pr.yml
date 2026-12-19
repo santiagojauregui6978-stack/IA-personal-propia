@@ -1,0 +1,266 @@
+name: Validate private PWA source
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/ia-personal-web/index.ts"
+      - "supabase/functions/ia-personal-api/index.ts"
+      - "docs/**"
+      - ".github/workflows/validate-private-pwa-pr.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extract and validate private PWA
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          source = Path("supabase/functions/ia-personal-web/index.ts").read_text(encoding="utf-8")
+          match = re.search(r'const page = ("(?:\\.|[^"\\])*");\s*const APP_PATH', source)
+          if not match:
+              raise SystemExit("No se pudo localizar la página HTML embebida")
+
+          html = json.loads(match.group(1))
+          scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", html, re.IGNORECASE)
+          if not scripts:
+              raise SystemExit("No se encontró el JavaScript de la PWA privada")
+
+          class IdCollector(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = []
+              def handle_starttag(self, tag, attrs):
+                  for key, value in attrs:
+                      if key == "id" and value:
+                          self.ids.append(value)
+
+          parser = IdCollector()
+          parser.feed(html)
+          duplicates = sorted({item for item in parser.ids if parser.ids.count(item) > 1})
+          if duplicates:
+              raise SystemExit("IDs HTML duplicados: " + ", ".join(duplicates))
+
+          required_ids = {"menuToggle", "menuPanel", "message", "send", "screen-chat"}
+          missing = sorted(required_ids - set(parser.ids))
+          if missing:
+              raise SystemExit("Faltan elementos esenciales: " + ", ".join(missing))
+
+          js = "\n".join(scripts)
+          static_refs = set(re.findall(r"\$\(['\"]([^'\"]+)['\"]\)", js))
+          missing_refs = sorted(static_refs - set(parser.ids))
+          if missing_refs:
+              raise SystemExit("Referencias JS sin elemento HTML: " + ", ".join(missing_refs))
+
+          checks = {
+              "menú desplegable": 'id="menuToggle"' in html and 'id="menuPanel"' in html,
+              "cuadro de escritura con límite de 180 px": "max-height:180px" in html and "Math.min(field.scrollHeight,180)" in js,
+              "ajuste al escribir": "addEventListener('input',resizeComposer)" in js,
+              "chat inicial vinculado al proyecto": "project_id:homeProject.id" in js and "startup-chat" in js,
+              "chat nuevo vinculado al proyecto": "createOnce('/conversations',{title:'Nueva conversación',project_id:homeProject.id}" in js,
+          }
+          failed = [name for name, passed in checks.items() if not passed]
+          for name, passed in checks.items():
+              print(("OK  " if passed else "FAIL ") + name)
+          if failed:
+              raise SystemExit("Fallaron comprobaciones: " + ", ".join(failed))
+
+          Path("/tmp/ia-personal-private-pwa.mjs").write_text(js, encoding="utf-8")
+          Path("/tmp/ia-personal-private-pwa.html").write_text(html, encoding="utf-8")
+          print(f"HTML válido: {len(parser.ids)} IDs únicos; JavaScript extraído: {len(js)} caracteres")
+          PY
+      - name: Validate backend cost guards
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("supabase/functions/ia-personal-api/index.ts").read_text(encoding="utf-8")
+          checks = {
+              "extracción de recuerdos desactivada salvo habilitación explícita": 'Deno.env.get("IA_ENABLE_AUTOMATIC_MEMORY_EXTRACTION") === "true"' in source,
+              "resúmenes desactivados salvo habilitación explícita": 'Deno.env.get("IA_ENABLE_AUTOMATIC_SUMMARIES") === "true"' in source,
+              "una sola ubicación de invocación de extracción": source.count("await proposeMemories(") == 1,
+              "una sola ubicación de invocación de resúmenes": source.count("await maybeUpdateConversationSummary(") == 1,
+              "sin clave del proveedor, chat bloqueado": 'error: "ai_provider_not_configured"' in source,
+              "límite de proveedor 429 reconocido": 'error: "groq_free_limit_reached"' in source,
+              "protección de frecuencia requerida": 'chat_rate_limit_unavailable' in source,
+          }
+          for name, passed in checks.items():
+              print(("OK  " if passed else "FAIL ") + name)
+          failed = [name for name, passed in checks.items() if not passed]
+          if failed:
+              raise SystemExit("Fallaron controles de backend: " + ", ".join(failed))
+          PY
+      - name: Check JavaScript syntax
+        run: node --check /tmp/ia-personal-private-pwa.mjs
+      - name: Install browser test tools
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install chromium
+      - name: Browser smoke test
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { createServer } from 'node:http';
+          import { readFile } from 'node:fs/promises';
+          import { chromium } from 'playwright';
+
+          const html = await readFile('/tmp/ia-personal-private-pwa.html', 'utf8');
+          const server = createServer((req, res) => {
+            res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+            res.end(html);
+          });
+          await new Promise(resolve => server.listen(4173, '127.0.0.1', resolve));
+          const browser = await chromium.launch({ headless: true });
+          try {
+            const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+            await page.route('https://esm.sh/@supabase/supabase-js@2', route => route.fulfill({
+              status: 200,
+              contentType: 'application/javascript',
+              headers: { 'access-control-allow-origin': '*' },
+              body: "export function createClient(){return {auth:{getSession:async()=>({data:{session:null}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})}}}"
+            }));
+            await page.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+            await page.waitForSelector('#login:not(.hidden)');
+            assert.equal(await page.locator('#app').evaluate(el => el.classList.contains('hidden')), true, 'Sin sesión, la aplicación privada debe permanecer oculta');
+            assert.equal(await page.locator('#login').evaluate(el => el.classList.contains('hidden')), false, 'Sin sesión, debe mostrarse el acceso');
+
+            // Esta parte fuerza la vista autenticada solo para probar componentes visuales;
+            // el flujo de sesión real queda fuera de esta prueba simulada.
+            await page.locator('#login').evaluate(el => el.classList.add('hidden'));
+            await page.locator('#app').evaluate(el => el.classList.remove('hidden'));
+
+            await page.locator('#menuToggle').click();
+            assert.equal(await page.locator('#menuPanel').evaluate(el => el.classList.contains('hidden')), false, 'El menú debe abrir');
+            await page.locator('[data-screen="history"]').click();
+            assert.equal(await page.locator('#menuPanel').evaluate(el => el.classList.contains('hidden')), true, 'El menú debe cerrarse al navegar');
+            assert.equal(await page.locator('#screen-history').evaluate(el => el.classList.contains('hidden')), false, 'Debe abrir el historial');
+
+            await page.locator('#menuToggle').click();
+            await page.locator('[data-screen="chat"]').click();
+            await page.locator('#message').fill('x'.repeat(2500));
+            const longText = await page.locator('#message').evaluate(el => ({
+              height: Math.round(el.getBoundingClientRect().height),
+              scrollHeight: el.scrollHeight,
+              overflowY: getComputedStyle(el).overflowY
+            }));
+            assert.equal(longText.height, 180, 'El cuadro debe crecer hasta 180 px');
+            assert.ok(longText.scrollHeight > 180, 'El texto largo debe producir desplazamiento interno');
+            assert.equal(longText.overflowY, 'auto', 'El cuadro debe permitir desplazamiento interno');
+
+            await page.locator('#message').fill('Hola');
+            const shortHeight = await page.locator('#message').evaluate(el => Math.round(el.getBoundingClientRect().height));
+            assert.ok(shortHeight <= 60, 'El cuadro debe volver a su tamaño pequeño con texto corto');
+
+            const authPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+            const seedTitles = [
+              'Propósito central',
+              'Memoria compartida entre voz y escritura',
+              'Retomar trabajos interrumpidos',
+              'Sin costos inesperados',
+              'Atención multi-rubro',
+              'Modelo de ingresos',
+              'Automatización comercial',
+              'Canal de lanzamiento'
+            ];
+            let createdConversation = null;
+            const storedMessages = [];
+            let savedMessageRequest = null;
+            let chatRequestCount = 0;
+            await authPage.route('https://esm.sh/@supabase/supabase-js@2', route => route.fulfill({
+              status: 200,
+              contentType: 'application/javascript',
+              headers: { 'access-control-allow-origin': '*' },
+              body: "export function createClient(){let session=null;let listener=()=>{};return {auth:{getSession:async()=>({data:{session}}),onAuthStateChange:callback=>{listener=callback;return {data:{subscription:{unsubscribe(){}}}}},signInWithPassword:async()=>{session={access_token:'test-token',user:{id:'test-user'}};listener('SIGNED_IN',session);return {data:{session},error:null}}}}}"
+            }));
+            await authPage.route('**/functions/v1/ia-personal-api**', async route => {
+              const request = route.request();
+              const url = new URL(request.url());
+              const path = url.pathname.replace('/functions/v1/ia-personal-api', '');
+              const json = value => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(value) });
+
+              if (path === '/projects' && request.method() === 'GET') {
+                return json({ projects: [
+                  { id: 'project-home', slug: 'ia-personal-propia', name: 'IA Personal Propia', description: 'Cerebro central', status: 'active' },
+                  { id: 'project-sales', slug: 'vendedor-ia', name: 'Vendedor IA', description: 'Ventas', status: 'active' }
+                ] });
+              }
+              if (/^\/projects\/[^/]+\/context$/.test(path)) {
+                return json({ context: { memory: seedTitles.map(title => ({ title })), tasks: [] } });
+              }
+              if (path === '/conversations' && request.method() === 'GET') return json({ conversations: [] });
+              if (path === '/conversations' && request.method() === 'POST') {
+                createdConversation = JSON.parse(request.postData() || '{}');
+                return json({ conversation: { id: 'conversation-test', title: 'Nueva conversación', project_id: createdConversation.project_id } });
+              }
+              if (path === '/conversations/conversation-test/messages' && request.method() === 'GET') return json({ messages: storedMessages });
+              if (path === '/conversations/conversation-test/messages' && request.method() === 'POST') {
+                savedMessageRequest = JSON.parse(request.postData() || '{}');
+                assert.match(savedMessageRequest.request_id || '', /^[0-9a-f-]{36}$/i, 'El mensaje debe llevar una clave de idempotencia');
+                assert.equal(typeof savedMessageRequest.content, 'string');
+                storedMessages.push({ id: 'user-message-test', role: 'user', content: savedMessageRequest.content });
+                return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ message: storedMessages.at(-1) }) });
+              }
+              if (path === '/conversations/conversation-test/chat' && request.method() === 'POST') {
+                chatRequestCount++;
+                assert.equal(storedMessages.at(-1)?.role, 'user', 'El motor solo debe recibir el turno después de guardar el mensaje');
+                storedMessages.push({ id: 'assistant-message-test', role: 'assistant', content: 'Respuesta simulada: recibí tu mensaje.' });
+                return json({ reply: storedMessages.at(-1).content, model: 'mock-model', memory_proposals_created: 0, summary_updated: false });
+              }
+              if (path === '/conversations/conversation-test/summary') return json({ summary: null });
+              if (path === '/tasks') return json({ tasks: [] });
+              if (path === '/memories') return json({ memories: [] });
+              if (path === '/memory-proposals') return json({ proposals: [] });
+              return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'mock_route_not_found', path }) });
+            });
+
+            await authPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+            await authPage.waitForSelector('#login:not(.hidden)');
+            assert.equal(await authPage.locator('#app').evaluate(el => el.classList.contains('hidden')), true, 'La pantalla privada no debe abrir antes del inicio de sesión');
+            await authPage.locator('#email').fill('propietario@example.test');
+            await authPage.locator('#password').fill('clave-de-prueba');
+            await authPage.locator('#signin').click();
+            await authPage.waitForFunction(() => document.querySelector('#chatSubtitle')?.textContent.includes('Proyecto: IA Personal Propia'));
+            assert.equal(createdConversation?.project_id, 'project-home', 'El chat inicial debe crearse dentro del proyecto principal');
+            assert.match(createdConversation?.request_id || '', /^[0-9a-f-]{36}$/i, 'La creación debe llevar una clave de idempotencia');
+            assert.equal(await authPage.locator('#chatTitle').textContent(), 'Nueva conversación');
+
+            await authPage.locator('#message').fill('Probando conversación completa');
+            await authPage.locator('#send').click();
+            await authPage.waitForFunction(() => [...document.querySelectorAll('#messages .bubble.assistant')].some(el => el.textContent.includes('Respuesta simulada')));
+            assert.equal(savedMessageRequest?.content, 'Probando conversación completa', 'El texto escrito debe guardarse antes de pedir respuesta');
+            assert.equal(chatRequestCount, 1, 'Debe invocarse una sola respuesta del motor');
+            assert.equal(storedMessages.length, 2, 'El mock debe conservar el mensaje del usuario y la respuesta');
+
+            await authPage.locator('#menuToggle').click();
+            await authPage.locator('[data-screen="history"]').click();
+            await authPage.locator('#chatlist .chatitem').click();
+            await authPage.waitForFunction(() => [...document.querySelectorAll('#messages .bubble.assistant')].some(el => el.textContent.includes('Respuesta simulada')));
+            assert.equal(await authPage.locator('#messages .bubble.user').count(), 1, 'Al reabrir el historial debe recuperarse el mensaje del usuario');
+            assert.equal(await authPage.locator('#messages .bubble.assistant').count(), 1, 'Al reabrir el historial debe recuperarse la respuesta');
+            console.log('OK navegador Chromium: mensaje guardado, motor simulado respondió y el historial recuperó ambos mensajes');
+            console.log('INFO: persistencia y modelo simulados; no se consultaron Supabase ni Groq reales.');
+            console.log('OK navegador Chromium: inicio autenticado simulado y chat ligado al proyecto');
+
+            console.log('OK navegador Chromium: menú, navegación y cuadro de escritura');
+            console.log(JSON.stringify({ longText, shortHeight }));
+          } finally {
+            await browser.close();
+            await new Promise(resolve => server.close(resolve));
+          }
+          JS
