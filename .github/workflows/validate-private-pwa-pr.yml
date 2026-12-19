@@ -133,7 +133,7 @@ jobs:
               "RPC de proyecto valida propietario": "c.owner_id=v_owner" in summary_patch,
               "API usa RPC de resumen de proyecto en continuidad": '"ia_personal_get_project_conversation_summary_input"' in source and "p_expected_project_id: project.id" in source,
               "API selecciona RPC de resumen por alcance": 'projectId\n    ? await supabase.rpc("ia_personal_get_project_conversation_summary_input"' in source,
-              "interfaz envía el proyecto al pedir resumen": "project_id='+encodeURIComponent(conversation.project_id)" in Path("supabase/functions/ia-personal-web/index.ts").read_text(encoding="utf-8"),
+              "interfaz envía el proyecto al pedir resumen": "projectQuery=conversation?.project_id" in Path("supabase/functions/ia-personal-web/index.ts").read_text(encoding="utf-8") and "encodeURIComponent(conversation.project_id)" in Path("supabase/functions/ia-personal-web/index.ts").read_text(encoding="utf-8"),
               "parche de resumen no se ejecuta automáticamente": "NO EJECUTAR DIRECTAMENTE EN PRODUCCION" in summary_patch,
               "contexto SQL general restringe chats recientes a project_id null": "and c.project_id is null" in chat_context_patch,
               "contexto SQL general restringe tareas a project_id null": "and tt.project_id is null" in chat_context_patch,
