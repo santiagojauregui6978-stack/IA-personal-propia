@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101b2a"><meta name="description" content="Tu asistente personal privado."><link rel="manifest" href="/functions/v1/ia-personal-web?manifest=1"><link rel="icon" href="/functions/v1/ia-personal-web?icon=1" type="image/svg+xml"><link rel="apple-touch-icon" href="/functions/v1/ia-personal-web?icon=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#101b2a"><meta name="description" content="Tu asistente personal privado."><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/functions/v1/ia-personal-web?icon=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>IA Personal</title>
 <style>
 :root{color-scheme:dark;--bg:#0c1420;--panel:#142235;--panel2:#1a2b40;--line:#293e56;--text:#f2f6fb;--muted:#a9b8c9;--accent:#8cc8b5;--danger:#ff9e9e}
@@ -576,7 +576,7 @@ let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').classList.remove('hidden')});
 $('install').onclick=async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$('install').classList.add('hidden')};
 window.addEventListener('appinstalled',()=>{$('install').classList.add('hidden')});
-if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/functions/v1/ia-personal-web?sw=1',{scope:'/functions/v1/ia-personal-web'}).catch(()=>{}))}
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}))}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(SR){$('mic').onclick=()=>{const r=new SR();r.lang='es-AR';r.interimResults=false;r.onresult=e=>{$('message').value+=($('message').value?' ':'')+e.results[0][0].transcript;lastMessageWasVoice=true};r.onerror=()=>err('chatError','No se pudo usar el micrófono. Revisá el permiso del navegador.');r.start()}}else{$('mic').disabled=true;$('mic').title='Dictado no disponible en este navegador'}
 const {data:{session}}=await sb.auth.getSession();if(session){showApp(true);try{await loadConversations()}catch(e){err('chatError',e.message)}}else showApp(false);
