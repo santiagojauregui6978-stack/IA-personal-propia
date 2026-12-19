@@ -6,6 +6,8 @@ on:
       - "supabase/functions/ia-personal-web/index.ts"
       - "supabase/functions/ia-personal-api/index.ts"
       - "docs/**"
+      - "supabase/patches/**"
+      - "tests/**"
       - ".github/workflows/validate-private-pwa-pr.yml"
   workflow_dispatch:
 
@@ -88,10 +90,32 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
+          import re
           from pathlib import Path
 
           source = Path("supabase/functions/ia-personal-api/index.ts").read_text(encoding="utf-8")
+          project_scope = Path("supabase/functions/ia-personal-api/project-scope.mjs").read_text(encoding="utf-8")
+          project_scope_tests = Path("tests/project-scope.test.mjs").read_text(encoding="utf-8")
+          scope_patch = Path("supabase/patches/20261218-guard-global-memory-proposal-scope.sql").read_text(encoding="utf-8")
+          summary_patch = Path("supabase/patches/20261218-guard-project-summary-scope.sql").read_text(encoding="utf-8")
+          chat_context_patch = Path("supabase/patches/20261218-guard-chat-context-scope.sql").read_text(encoding="utf-8")
+          model_context = re.search(r"const modelContext = \{([\s\S]*?)\n      \};", source)
+          context_block = model_context.group(1) if model_context else ""
           checks = {
+              "el modelo recibe contexto filtrado": "JSON.stringify(modelContext)" in source and "JSON.stringify(persistentContext)" not in source,
+              "contexto filtrado conserva memoria personal aprobada en chats generales": "approved_memories: project ? []" in context_block,
+              "contexto filtrado conserva solo el proyecto actual": "project_context: projectContext" in context_block,
+              "los chats de proyecto no reciben memoria global": "approved_memories: project ? []" in context_block,
+              "los chats de proyecto guardan propuestas solo en su proyecto": "if (projectScoped)" in source and source.index("if (projectScoped)") < source.index("ia_personal_create_project_memory_proposals") < source.index("ia_personal_create_memory_proposals"),
+              "el alcance de memoria depende del proyecto activo": "Boolean(project?.id)" in source,
+              "contexto filtrado excluye conversaciones recientes globales": "recent_conversations" not in context_block,
+              "contexto filtrado excluye tareas globales": "active_tasks" not in context_block,
+              "API utiliza filtro puro de conversaciones por proyecto": "selectRecentProjectConversationCandidates(" in source,
+              "continuidad filtra por project_id exacto": "conversation?.project_id === projectId" in project_scope,
+              "continuidad excluye la conversación actual": "conversation?.id !== currentConversationId" in project_scope,
+              "continuidad limita el historial a tres resúmenes": ".slice(0, 3)" in project_scope,
+              "pruebas cubren proyectos A y B separados": "A no recibe conversaciones del proyecto B" in project_scope_tests and "B no recibe conversaciones del proyecto A" in project_scope_tests,
+              "continuidad envía solo resumen acotado y no mensajes crudos": "summary: summaryInput.summary.slice(0, 1800)" in source and "recent_project_conversations: recentProjectConversations" in context_block,
               "extracción de recuerdos desactivada salvo habilitación explícita": 'Deno.env.get("IA_ENABLE_AUTOMATIC_MEMORY_EXTRACTION") === "true"' in source,
               "resúmenes desactivados salvo habilitación explícita": 'Deno.env.get("IA_ENABLE_AUTOMATIC_SUMMARIES") === "true"' in source,
               "una sola ubicación de invocación de extracción": source.count("await proposeMemories(") == 1,
@@ -99,6 +123,25 @@ jobs:
               "sin clave del proveedor, chat bloqueado": 'error: "ai_provider_not_configured"' in source,
               "límite de proveedor 429 reconocido": 'error: "groq_free_limit_reached"' in source,
               "protección de frecuencia requerida": 'chat_rate_limit_unavailable' in source,
+              "parche SQL exige conversación general": "if v_project_id is not null then" in scope_patch and "conversation_scope_mismatch" in scope_patch,
+              "parche SQL valida propietario autenticado": re.search(r"\bv_owner\s+uuid\s*:=\s*auth\.uid\(\)", scope_patch) is not None and "c.owner_id = v_owner" in scope_patch,
+              "parche SQL preserva el límite de propuestas": "jsonb_array_length(p_items) > 3" in scope_patch,
+              "parche SQL no altera permisos": not re.search(r"(?im)^\s*(grant|revoke)\b", scope_patch),
+              "parche SQL advierte que no debe ejecutarse directamente": "NO EJECUTAR DIRECTAMENTE EN PRODUCCION" in scope_patch,
+              "resúmenes generales rechazan conversaciones de proyecto": "project_scope_required" in summary_patch and "v_project_id is not null" in summary_patch,
+              "RPC de resúmenes de proyecto exige proyecto esperado": "p_expected_project_id uuid" in summary_patch and "c.project_id=p_expected_project_id" in summary_patch,
+              "RPC de proyecto valida propietario": "c.owner_id=v_owner" in summary_patch,
+              "API usa RPC de resumen de proyecto en continuidad": '"ia_personal_get_project_conversation_summary_input"' in source and "p_expected_project_id: project.id" in source,
+              "API selecciona RPC de resumen por alcance": 'projectId\n    ? await supabase.rpc("ia_personal_get_project_conversation_summary_input"' in source,
+              "interfaz envía el proyecto al pedir resumen": "project_id='+encodeURIComponent(conversation.project_id)" in Path("supabase/functions/ia-personal-web/index.ts").read_text(encoding="utf-8"),
+              "parche de resumen no se ejecuta automáticamente": "NO EJECUTAR DIRECTAMENTE EN PRODUCCION" in summary_patch,
+              "contexto SQL general restringe chats recientes a project_id null": "and c.project_id is null" in chat_context_patch,
+              "contexto SQL general restringe tareas a project_id null": "and tt.project_id is null" in chat_context_patch,
+              "contexto SQL de proyecto deja vacías colecciones globales": "else" in chat_context_patch and "approved_memories" in chat_context_patch,
+              "contexto SQL de proyecto solo agrega el proyecto actual": "else public.ia_personal_get_project_context(v_project_id) end" in chat_context_patch,
+              "parche de contexto advierte que no debe ejecutarse": "NO EJECUTAR DIRECTAMENTE EN PRODUCCION" in chat_context_patch,
+              "parche de contexto no cambia permisos": "grant execute" not in chat_context_patch.lower() and "revoke " not in chat_context_patch.lower(),
+              "permisos de nueva RPC limitados a authenticated": "revoke all on function public.ia_personal_get_project_conversation_summary_input(uuid,uuid) from public;" in summary_patch and "grant execute on function public.ia_personal_get_project_conversation_summary_input(uuid,uuid) to authenticated;" in summary_patch,
           }
           for name, passed in checks.items():
               print(("OK  " if passed else "FAIL ") + name)
@@ -108,6 +151,8 @@ jobs:
           PY
       - name: Check JavaScript syntax
         run: node --check /tmp/ia-personal-private-pwa.mjs
+      - name: Test project conversation isolation
+        run: node --test tests/project-scope.test.mjs
       - name: Install browser test tools
         run: |
           npm install --no-save --no-package-lock playwright
