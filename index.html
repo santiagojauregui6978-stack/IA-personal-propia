@@ -36,6 +36,115 @@ h1{font-size:24px;margin:0 0 8px}p{color:var(--muted);line-height:1.5;margin:7px
 .task-list>.chatitem{width:100%}
 @media(max-width:420px){.mainnav{grid-template-columns:repeat(4,1fr)}}\n@media(max-width:380px){.navbtn{font-size:12px;padding:10px 2px}.mainnav{gap:3px}}
 
+
+/* IA PERSONAL — interfaz móvil renovada */
+:root{
+ color-scheme:dark;--bg:#080f1b;--panel:#111e30;--panel2:#192b40;
+ --line:#263b53;--text:#f4f8fc;--muted:#a4b5c8;
+ --accent:#8ce0c2;--accent2:#6cb9e7;--danger:#ff9e9e;
+}
+html{background:var(--bg);scroll-behavior:smooth}
+body{
+ background:radial-gradient(ellipse at 50% -18%,#244463 0%,#101d30 38%,#080f1b 78%);
+ color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+ letter-spacing:.01em;min-height:100dvh
+}
+.wrap{max-width:900px;padding:env(safe-area-inset-top) 18px calc(22px + env(safe-area-inset-bottom))}
+header{padding:22px 2px 20px;border-bottom:1px solid #ffffff12;margin-bottom:18px}
+.brand{gap:13px}
+.mark,.welcome-mark{
+ background:linear-gradient(145deg,#a4f0d4,#5b9fc1);
+ color:#071a20;box-shadow:0 8px 28px #5bc9b044
+}
+.mark{width:48px;height:48px;border-radius:16px;font-size:20px}
+.brand strong{font-size:19px;letter-spacing:-.4px}
+.brand small{font-size:12px;letter-spacing:.03em}
+.panel{
+ background:linear-gradient(145deg,rgba(20,37,57,.97),rgba(13,25,41,.97));
+ border:1px solid #9bbbd01c;border-radius:24px;padding:22px;
+ box-shadow:0 18px 55px #0003
+}
+h1{font-size:clamp(23px,5vw,29px);letter-spacing:-.8px;line-height:1.15}
+h2,h3{letter-spacing:-.35px}
+p{color:#afbed0;line-height:1.6}
+button{
+ border-radius:14px;padding:13px 17px;
+ background:linear-gradient(135deg,#a1efd2,#75c8bd);
+ color:#08201d;font-weight:750;box-shadow:0 5px 18px #62c9ad22;
+ transition:transform .15s ease,filter .15s ease
+}
+button:active{transform:scale(.975)}
+button.secondary{
+ background:#1b2d43;color:#e4edf6;border:1px solid #ffffff18;box-shadow:none
+}
+input,textarea,select{
+ background:#0a1727!important;border:1px solid #344b63!important;
+ color:#f4f8fc!important;border-radius:15px!important;padding:15px!important
+}
+input:focus,textarea:focus,select:focus{
+ border-color:#8ce0c2!important;box-shadow:0 0 0 3px #8ce0c21c
+}
+.field{gap:9px;margin:16px 0}
+.field label{font-size:12px;font-weight:650;letter-spacing:.04em;color:#b9c9d9}
+.actions{gap:9px}
+#login{max-width:560px;width:100%;margin:5vh auto 0;padding:clamp(22px,5vw,34px)}
+#login h1{font-size:28px}
+#login>p{margin-bottom:22px}
+#login .actions button{flex:1 1 145px}
+.note{line-height:1.5;color:#8fa3b9}
+.mainnav{
+ display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;
+ scrollbar-width:none;background:#0d1929eF;border:1px solid #ffffff14;
+ border-radius:18px;padding:7px;margin:0 0 16px;position:sticky;top:5px;
+ backdrop-filter:blur(18px);box-shadow:0 10px 30px #0003
+}
+.mainnav::-webkit-scrollbar{display:none}
+.navbtn{flex:0 0 auto;white-space:nowrap;padding:11px 14px;font-size:13px;color:#aebed0}
+.navbtn.active{background:linear-gradient(135deg,#254c4c,#1e3d4a);color:#bff7e4;box-shadow:inset 0 0 0 1px #8ce0c244}
+.screen>.panel{min-height:55vh}
+.chatpanel{min-height:72vh!important;padding:19px}
+.chathead{padding-bottom:14px;border-bottom:1px solid #ffffff12}
+.chathead strong{font-size:17px}
+.chathead p{font-size:12px;margin-top:4px}
+.chathead #newChat{padding:11px 14px;white-space:nowrap}
+.welcome{max-width:430px;padding:42px 12px}
+.welcome-mark{width:64px;height:64px;border-radius:22px;font-size:30px;margin-bottom:20px}
+.welcome h1{font-size:27px}
+.welcome p{font-size:14px;line-height:1.65}
+.messages{gap:13px;padding:16px 2px}
+.bubble{max-width:88%;padding:14px 16px;border-radius:19px;font-size:15px;line-height:1.55}
+.bubble.user{background:linear-gradient(135deg,#245b58,#1d474d);border:1px solid #8ce0c225;border-bottom-right-radius:6px}
+.bubble.assistant{background:#1a2c42;border:1px solid #ffffff12;border-bottom-left-radius:6px}
+.composer{gap:8px;align-items:flex-end;background:#0b1726;border:1px solid #39536b;border-radius:19px;padding:8px}
+.composer textarea{background:transparent!important;border:0!important;box-shadow:none!important;padding:11px 8px!important;min-height:48px}
+.composer button{min-width:48px;min-height:48px;border-radius:15px;padding:10px}
+#mic{background:#20344b}
+.chatpanel>.actions{align-items:center}
+.chatpanel>.actions span{width:100%;font-size:12px!important;color:#9fb1c4!important}
+.chatpanel .actions button{padding:10px 12px;font-size:12px}
+.section-heading{align-items:flex-start}
+.history-list .chatitem,.task-list>.chatitem{
+ background:#172a40;border:1px solid #ffffff14;border-radius:16px;
+ color:#e7eff7;padding:16px
+}
+.chatitem.active{border-color:#8ce0c2;color:#aaf0d7}
+#projectDetail{background:#0d1929!important}
+.status{color:#b8c9da}
+.error{color:#ffaaaa}
+@media(max-width:600px){
+ .wrap{padding-left:13px;padding-right:13px}
+ header{padding:17px 3px;margin-bottom:14px}
+ .mainnav{top:0;margin-left:-2px;margin-right:-2px;border-radius:15px}
+ .navbtn{padding:10px 13px}
+ .panel{padding:18px;border-radius:21px}
+ #login{margin:3vh auto 0}
+ .chatpanel{padding:15px;min-height:74dvh!important}
+ .chatpanel .messages{min-height:34vh}
+ .welcome{padding:30px 8px}
+ .composer{position:sticky;bottom:5px;z-index:3}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
 </style>
 </head>
 <body><div class="wrap">
