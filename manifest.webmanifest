@@ -1,26 +1,15 @@
 {
-  "id": "/functions/v1/ia-personal-web",
+  "id": "./",
   "name": "IA Personal",
   "short_name": "IA Personal",
   "description": "Tu espacio privado de IA Personal.",
-  "start_url": "/functions/v1/ia-personal-web",
-  "scope": "/functions/v1/ia-personal-web",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0c1420",
   "theme_color": "#101b2a",
   "icons": [
-    {
-      "src": "/functions/v1/ia-personal-web?icon=1",
-      "sizes": "192x192",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    },
-    {
-      "src": "/functions/v1/ia-personal-web?icon=1",
-      "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    }
+    {"src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
   ]
 }
