@@ -150,6 +150,7 @@ jobs:
             await page.keyboard.press('Escape');
             assert.equal(await page.locator('#menuPanel').evaluate(el => el.classList.contains('hidden')), true, 'Escape debe cerrar el menú');
             assert.equal(await page.locator('#menuToggle').evaluate(el => el.getAttribute('aria-expanded')), 'false', 'El estado accesible debe actualizarse al cerrar');
+            assert.equal(await page.locator('#menuToggle').evaluate(el => el.getAttribute('aria-controls')), 'menuPanel', 'El botón debe declarar qué panel controla');
             assert.equal(await page.evaluate(() => document.activeElement?.id), 'menuToggle', 'El foco debe volver al botón del menú');
             await page.locator('#menuToggle').click();
             await page.locator('[data-screen="history"]').click();
