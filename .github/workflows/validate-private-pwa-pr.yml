@@ -133,7 +133,7 @@ jobs:
               "RPC de proyecto valida propietario": "c.owner_id=v_owner" in summary_patch,
               "API usa RPC de resumen de proyecto en continuidad": '"ia_personal_get_project_conversation_summary_input"' in source and "p_expected_project_id: project.id" in source,
               "API selecciona RPC de resumen por alcance": 'projectId\n    ? await supabase.rpc("ia_personal_get_project_conversation_summary_input"' in source,
-              "interfaz envía el proyecto al pedir resumen": "project_id='+encodeURIComponent(conversation.project_id)" in Path("supabase/functions/ia-personal-web/index.ts").read_text(encoding="utf-8"),
+              "interfaz envía el proyecto al pedir resumen": "projectQuery=conversation?.project_id" in Path("supabase/functions/ia-personal-web/index.ts").read_text(encoding="utf-8") and "encodeURIComponent(conversation.project_id)" in Path("supabase/functions/ia-personal-web/index.ts").read_text(encoding="utf-8"),
               "parche de resumen no se ejecuta automáticamente": "NO EJECUTAR DIRECTAMENTE EN PRODUCCION" in summary_patch,
               "contexto SQL general restringe chats recientes a project_id null": "and c.project_id is null" in chat_context_patch,
               "contexto SQL general restringe tareas a project_id null": "and tt.project_id is null" in chat_context_patch,
@@ -192,6 +192,12 @@ jobs:
 
             await page.locator('#menuToggle').click();
             assert.equal(await page.locator('#menuPanel').evaluate(el => el.classList.contains('hidden')), false, 'El menú debe abrir');
+            await page.keyboard.press('Escape');
+            assert.equal(await page.locator('#menuPanel').evaluate(el => el.classList.contains('hidden')), true, 'Escape debe cerrar el menú');
+            assert.equal(await page.locator('#menuToggle').evaluate(el => el.getAttribute('aria-expanded')), 'false', 'El estado accesible debe actualizarse al cerrar');
+            assert.equal(await page.locator('#menuToggle').evaluate(el => el.getAttribute('aria-controls')), 'menuPanel', 'El botón debe declarar qué panel controla');
+            assert.equal(await page.evaluate(() => document.activeElement?.id), 'menuToggle', 'El foco debe volver al botón del menú');
+            await page.locator('#menuToggle').click();
             await page.locator('[data-screen="history"]').click();
             assert.equal(await page.locator('#menuPanel').evaluate(el => el.classList.contains('hidden')), true, 'El menú debe cerrarse al navegar');
             assert.equal(await page.locator('#screen-history').evaluate(el => el.classList.contains('hidden')), false, 'Debe abrir el historial');
@@ -307,5 +313,51 @@ jobs:
           } finally {
             await browser.close();
             await new Promise(resolve => server.close(resolve));
+          }
+          JS
+
+      - name: Responsive layout checks
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFile } from 'node:fs/promises';
+          import { chromium } from 'playwright';
+
+          const html = await readFile('/tmp/ia-personal-private-pwa.html', 'utf8');
+          const browser = await chromium.launch({ headless: true });
+          try {
+            const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
+            await mobile.setContent(html, { waitUntil: 'domcontentloaded' });
+            const mobileLayout = await mobile.evaluate(() => ({
+              menuPosition: getComputedStyle(document.querySelector('.menu-bar')).position,
+              menuDisplay: getComputedStyle(document.querySelector('#menuPanel')).display,
+              toggleDisplay: getComputedStyle(document.querySelector('#menuToggle')).display,
+              composerMaxHeight: getComputedStyle(document.querySelector('.composer textarea')).maxHeight,
+              horizontalOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
+            }));
+            assert.equal(mobileLayout.menuPosition, 'relative', 'En móvil el menú debe estar dentro del flujo');
+            assert.equal(mobileLayout.menuDisplay, 'none', 'En móvil el menú debe iniciar plegado');
+            assert.notEqual(mobileLayout.toggleDisplay, 'none', 'En móvil debe mostrarse el botón de menú');
+            assert.equal(mobileLayout.composerMaxHeight, '180px', 'El compositor móvil debe limitarse a 180 px');
+            assert.equal(mobileLayout.horizontalOverflow, false, 'La interfaz móvil no debe desbordarse horizontalmente');
+
+            const desktop = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+            await desktop.setContent(html, { waitUntil: 'domcontentloaded' });
+            const desktopLayout = await desktop.evaluate(() => ({
+              menuPosition: getComputedStyle(document.querySelector('.menu-bar')).position,
+              menuDisplay: getComputedStyle(document.querySelector('#menuPanel')).display,
+              navDirection: getComputedStyle(document.querySelector('.menu-panel .mainnav')).flexDirection,
+              wrapMarginLeft: getComputedStyle(document.querySelector('.wrap')).marginLeft,
+              toggleDisplay: getComputedStyle(document.querySelector('#menuToggle')).display
+            }));
+            assert.equal(desktopLayout.menuPosition, 'fixed', 'En escritorio la navegación debe quedar fija');
+            assert.equal(desktopLayout.menuDisplay, 'block', 'En escritorio la navegación debe permanecer visible');
+            assert.equal(desktopLayout.navDirection, 'column', 'En escritorio la navegación debe ser vertical');
+            assert.equal(desktopLayout.wrapMarginLeft, '276px', 'El contenido debe reservar espacio para la barra lateral');
+            assert.equal(desktopLayout.toggleDisplay, 'none', 'En escritorio no debe mostrarse el botón plegable');
+            console.log('OK responsive móvil:', JSON.stringify(mobileLayout));
+            console.log('OK responsive escritorio:', JSON.stringify(desktopLayout));
+          } finally {
+            await browser.close();
           }
           JS
