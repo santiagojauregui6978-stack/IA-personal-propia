@@ -359,7 +359,7 @@ async function loadDevices(){
    if(!activeDevices.length){
     const option=document.createElement('option');option.value='';option.textContent='No hay teléfonos activos';selector.append(option);
    }else{
-    activeDevices.forEach(device=>{const option=document.createElement('option');option.value=device.id;option.textContent=device.device_label||'Android';selector.append(option)});
+    activeDevices.forEach(device=>{const option=document.createElement('option');option.value=device.device_id;option.textContent=device.device_label||'Android';selector.append(option)});
    }
   }
   devices.forEach(device=>{
@@ -387,7 +387,7 @@ async function loadDevices(){
     revoke.onclick=async()=>{
      if(!window.confirm('¿Revocar este teléfono? Dejará de estar autorizado y se cancelarán sus órdenes pendientes.'))return;
      revoke.disabled=true;
-     try{await deviceApi('/devices/'+device.id+'/revoke','POST',{});await loadDevices()}
+     try{await deviceApi('/devices/'+device.device_id+'/revoke','POST',{});await loadDevices()}
      catch(e){err('deviceError',e.message);revoke.disabled=false}
     };
     row.append(revoke);

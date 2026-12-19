@@ -75,6 +75,7 @@ jobs:
               "ajuste al escribir": "addEventListener('input',resizeComposer)" in js,
               "chat inicial vinculado al proyecto": "project_id:homeProject.id" in js and "startup-chat" in js,
               "chat nuevo vinculado al proyecto": "createOnce('/conversations',{title:'Nueva conversación',project_id:homeProject.id}" in js,
+              "lista y revocación usan el ID real del dispositivo": "option.value=device.device_id" in js and "/devices/'+device.device_id+'/revoke" in js and "device.id" not in js,
           }
           failed = [name for name, passed in checks.items() if not passed]
           for name, passed in checks.items():
