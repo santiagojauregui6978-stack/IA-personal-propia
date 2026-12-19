@@ -145,10 +145,60 @@ input:focus,textarea:focus,select:focus{
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
+
+/* Estructura principal solicitada: chat al frente, herramientas en menú */
+header{padding:10px 2px 12px;margin:0 0 8px;border:0;min-height:58px}
+.brand{gap:10px}
+.brand .mark{width:34px;height:34px;border-radius:11px;font-size:16px}
+.brand strong{font-size:15px}
+.brand small{font-size:10px}
+.menu-toggle{width:42px;height:42px;min-width:42px;padding:0;border-radius:12px;font-size:22px;line-height:1}
+.mainnav{display:none;position:fixed;z-index:30;top:70px;left:13px;right:13px;
+ grid-template-columns:1fr 1fr;gap:7px;padding:12px;border-radius:18px;
+ background:#101d2df5;border:1px solid #58718b88;box-shadow:0 18px 60px #000b;
+ backdrop-filter:blur(20px);max-height:70dvh;overflow:auto}
+.mainnav.open{display:grid}
+.navbtn{padding:14px 12px;text-align:left;font-size:14px;border-radius:12px}
+.screen>.panel{min-height:0}
+#screen-chat{min-height:calc(100dvh - 82px)}
+.chatpanel{height:calc(100dvh - 82px);min-height:540px!important;
+ padding:15px!important;gap:8px;border-radius:22px;display:flex;flex-direction:column}
+.chathead{flex:0 0 auto;padding:2px 0 10px}
+.chathead strong{font-size:16px}
+.chathead p{display:none}
+#newChat{font-size:13px;padding:10px 13px}
+#conversationSummaryPanel{flex:0 0 auto}
+.chatpanel .messages{flex:1 1 auto;min-height:0!important;max-height:none!important;
+ overflow-y:auto;align-content:flex-start;padding:10px 3px}
+.welcome{margin: auto auto 0;max-width:100%;width:100%;padding:8px 4px 14px;text-align:center}
+.welcome-mark{width:34px;height:34px;border-radius:12px;font-size:17px;margin:0 auto 8px;box-shadow:none}
+.welcome h1{font-size:17px;margin:0 0 3px}
+.welcome p{font-size:13px;margin:0}
+.chatpanel .composer{flex:0 0 auto;position:sticky;bottom:0;padding:7px}
+.chatpanel .composer textarea{min-height:48px;max-height:130px;font-size:16px}
+.chatpanel .composer button{min-width:48px;min-height:48px}
+.chatpanel>.error{flex:0 0 auto}
+.voice-settings{flex:0 0 auto;border-top:1px solid #ffffff12;padding-top:7px}
+.voice-settings summary{font-size:12px;color:#9fb2c6;cursor:pointer;padding:4px 2px}
+.voice-settings .field{margin:8px 0 0}
+.voice-settings .field label,.voice-settings .note{font-size:11px}
+.voice-settings:not([open]) .field{display:none}
+#app{min-height:0}
+main{min-height:0}
+@media(max-width:600px){
+ .wrap{padding-left:10px;padding-right:10px}
+ header{padding-top:6px;padding-bottom:8px;margin-bottom:4px}
+ .mainnav{top:60px;left:10px;right:10px}
+ .chatpanel{height:calc(100dvh - 70px);min-height:460px!important;padding:12px!important}
+ #screen-chat{min-height:calc(100dvh - 70px)}
+ .chatpanel .messages{padding:8px 2px}
+ .composer{position:sticky;bottom:0}
+}
+
 </style>
 </head>
 <body><div class="wrap">
-<header><div class="brand"><div class="mark">IA</div><div><strong>IA Personal</strong><small>Tu espacio privado</small></div></div><div style="display:flex;gap:8px"><button id="install" class="secondary hidden">Instalar</button><button id="logout" class="secondary hidden">Salir</button></div></header>
+<header><div class="brand"><button id="menuToggle" class="secondary menu-toggle" type="button" aria-label="Abrir menú" aria-expanded="false">☰</button><div class="mark">✦</div><div><strong>IA Personal</strong><small>Asistente privado</small></div></div><div style="display:flex;gap:8px"><button id="install" class="secondary hidden">Instalar</button><button id="logout" class="secondary hidden">Salir</button></div></header>
 <main>
 <section id="login" class="panel"><h1>Entrar a tu IA</h1><p>Este espacio guarda tus conversaciones en tu cuenta privada.</p>
 <div class="field"><label for="email">Correo electrónico</label><input id="email" type="email" autocomplete="username" ></div>
@@ -156,7 +206,7 @@ input:focus,textarea:focus,select:focus{
 <div class="actions"><button id="signin">Iniciar sesión</button><button id="signup" class="secondary">Crear mi cuenta</button><button id="reset" class="secondary">Recuperar contraseña</button></div><div id="loginError" class="error"></div>
 <div class="note">No compartas tu contraseña con nadie. Si no la recordás, usá “Recuperar contraseña”.</div></section>
 <section id="app" class="hidden">
-<nav class="mainnav" aria-label="Secciones">
+<nav id="mainMenu" class="mainnav" aria-label="Herramientas">
 <button class="navbtn active" data-screen="chat">Chat</button>
 <button class="navbtn" data-screen="history">Historial</button>
 <button class="navbtn" data-screen="projects">Proyectos</button>
@@ -168,8 +218,8 @@ input:focus,textarea:focus,select:focus{
 <section id="screen-chat" class="screen">
 <div class="panel chatpanel"><div class="chathead"><div><strong id="chatTitle">Tu asistente</strong><p id="chatSubtitle">Tu espacio privado, siempre a mano.</p></div><button id="newChat">＋ Nuevo</button></div>
 <details id="conversationSummaryPanel" style="margin:8px 0;padding:8px 12px;border:1px solid var(--border);border-radius:12px" hidden><summary style="cursor:pointer;font-size:13px">Resumen para retomar esta conversación</summary><p id="conversationSummary" style="font-size:13px;white-space:pre-wrap;margin:8px 0 2px"></p></details>
-<div id="messages" class="messages"><div class="welcome"><div class="welcome-mark">✦</div><h1>¿En qué trabajamos?</h1><p>Escribime lo que necesitás. Podemos conversar, organizar ideas y crear tareas para retomarlas después.</p><button id="welcomeNew" class="secondary">Iniciar una conversación</button></div></div>
-<div class="actions" style="align-items:center"><span style="color:var(--muted);font-size:13px">Cómo responde la IA:</span><button id="modeWrite" class="secondary" type="button" aria-pressed="true">✍️ Escribir</button><button id="modeSpeak" class="secondary" type="button" aria-pressed="false">🔊 Voz natural</button><button id="modeAuto" class="secondary" type="button" aria-pressed="false">✨ Automático</button></div><div class="field" style="margin:8px 0"><label for="voiceSelect">Voz para las respuestas habladas</label><select id="voiceSelect" style="width:100%;border:1px solid var(--line);background:#0d1928;color:var(--text);border-radius:13px;padding:12px"><option value="auto">Automática (mejor voz española disponible)</option></select><small id="voiceStatus" class="note">Se muestran las voces instaladas o disponibles en el teléfono.</small><button id="voicePreview" class="secondary" type="button" style="margin-top:8px;width:100%">▶ Escuchar prueba de voz</button></div><div class="composer"><textarea id="message" rows="1" placeholder="Escribí un mensaje…"></textarea><button id="mic" class="secondary" title="Dictar">🎙</button><button id="send" title="Enviar">➤</button></div><div id="chatError" class="error"></div></div>
+<div id="messages" class="messages"><div class="welcome"><div class="welcome-mark">✦</div><h1>Estoy acá.</h1><p>¿Qué hacemos?</p></div></div>
+<details class="voice-settings"><summary>Preferencias de voz</summary><div class="actions" style="align-items:center"><button id="modeWrite" class="secondary" type="button" aria-pressed="true">✍️ Escribir</button><button id="modeSpeak" class="secondary" type="button" aria-pressed="false">🔊 Voz natural</button><button id="modeAuto" class="secondary" type="button" aria-pressed="false">✨ Automático</button></div><div class="field" style="margin:8px 0"><label for="voiceSelect">Voz para las respuestas habladas</label><select id="voiceSelect" style="width:100%"><option value="auto">Automática (mejor voz española disponible)</option></select><small id="voiceStatus" class="note">Voces disponibles en el teléfono.</small><button id="voicePreview" class="secondary" type="button" style="margin-top:8px;width:100%">▶ Escuchar prueba de voz</button></div></details><div class="composer"><textarea id="message" rows="1" placeholder="Escribí un mensaje…"></textarea><button id="mic" class="secondary" title="Dictar">🎙</button><button id="send" title="Enviar">➤</button></div><div id="chatError" class="error"></div></div>
 </section>
 <section id="screen-history" class="screen hidden"><div class="panel"><div class="section-heading"><div><h1>Tu historial</h1><p>Todas tus conversaciones, guardadas en privado.</p></div><button id="historyNew">＋ Nueva</button></div><div id="chatlist" class="history-list"></div></div></section>
 <section id="screen-projects" class="screen hidden"><div class="panel">
@@ -600,9 +650,10 @@ $('signup').onclick=async()=>{err('loginError','');const email=$('email').value.
 $('reset').onclick=async()=>{err('loginError','');const email=$('email').value.trim();if(!email){err('loginError','Ingresá tu correo primero.');return}const {error}=await sb.auth.resetPasswordForEmail(email);err('loginError',error?error.message:'Si la cuenta existe, Supabase enviará un correo con los pasos para recuperar el acceso. Revisá también Spam.')};
 $('logout').onclick=async()=>{await sb.auth.signOut();showApp(false);$('password').value=''};
 async function createNewChat(){err('chatError','');try{const d=await api('/conversations','POST',{title:'Nueva conversación'});if(d.conversation){conversations.unshift(d.conversation);renderConversations();await openConversation(d.conversation.id);showScreen('chat')}}catch(e){err('chatError',e.message)}}
-$('newChat').onclick=createNewChat;$('historyNew').onclick=createNewChat;$('welcomeNew').onclick=createNewChat;
+$('newChat').onclick=createNewChat;$('historyNew').onclick=createNewChat;
 function showScreen(name){document.querySelectorAll('.screen').forEach(s=>s.classList.add('hidden'));$('screen-'+name).classList.remove('hidden');document.querySelectorAll('.navbtn').forEach(b=>b.classList.toggle('active',b.dataset.screen===name));}
-document.querySelectorAll('.navbtn').forEach(b=>b.addEventListener('click',()=>{showScreen(b.dataset.screen);if(b.dataset.screen==='phone')loadDevices()}));
+$('menuToggle').addEventListener('click',()=>{const open=$('mainMenu').classList.toggle('open');$('menuToggle').setAttribute('aria-expanded',String(open));$('menuToggle').textContent=open?'✕':'☰'});
+document.querySelectorAll('.navbtn').forEach(b=>b.addEventListener('click',()=>{showScreen(b.dataset.screen);$('mainMenu').classList.remove('open');$('menuToggle').setAttribute('aria-expanded','false');$('menuToggle').textContent='☰';if(b.dataset.screen==='phone')loadDevices()}));
 let responseMode=localStorage.getItem('ia-response-mode')||'write';let lastMessageWasVoice=false;
 function cleanTextForSpeech(value){
  return String(value||'')
