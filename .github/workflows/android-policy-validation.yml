@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   android-policy-tests:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - name: Descargar código
@@ -39,22 +39,22 @@ jobs:
       - name: Ejecutar pruebas en emulador Android 35
         uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 35
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
-          arch: x86_64
+          arch: arm64-v8a
           profile: pixel_6
           working-directory: android
-          emulator-boot-timeout: 1200
+          emulator-boot-timeout: 600
           script: |
             set +e
             gradle -p "$GITHUB_WORKSPACE/android" --no-daemon :app:connectedDebugAndroidTest
             test_status=$?
             if [ "$test_status" -ne 0 ]; then
               echo "::group::Android emulator logcat after instrumentation failure"
-              adb logcat -d -v threadtime | tail -n 500
+              mkdir -p app/build/reports/androidTests/connected/debug
+              adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/logcat.txt
+              tail -n 500 app/build/reports/androidTests/connected/debug/logcat.txt
               echo "::endgroup::"
             fi
             exit "$test_status"
