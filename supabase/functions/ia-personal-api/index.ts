@@ -512,22 +512,25 @@ Deno.serve(async (req: Request) => {
               ? args.location.trim().slice(0, 100)
               : "Salto, Buenos Aires, Argentina";
             const geoUrl = new URL("https://geocoding-api.open-meteo.com/v1/search");
-            geoUrl.search = new URLSearchParams({
-              name: requestedLocation,
-              count: "5",
+            const searchName = requestedLocation.split(",")[0].trim();
+            const geocodeParams = new URLSearchParams({
+              name: searchName,
+              count: "10",
               language: "es",
               format: "json",
               countryCode: "AR"
-            }).toString();
-            const geoResponse = await fetch(geoUrl.toString(), { signal: AbortSignal.timeout(12000) });
+            });
+            geoUrl.search = geocodeParams.toString();
+            let geoResponse = await fetch(geoUrl.toString(), { signal: AbortSignal.timeout(12000) });
             if (!geoResponse.ok) throw new Error("El servicio de ubicación meteorológica no respondió.");
-            const geoData = await geoResponse.json();
-            const places = Array.isArray(geoData?.results) ? geoData.results : [];
+            let geoData = await geoResponse.json();
+            let places = Array.isArray(geoData?.results) ? geoData.results : [];
             if (!places.length) throw new Error("No encontré esa localidad. Indicá ciudad y provincia.");
             const normalized = requestedLocation.toLocaleLowerCase("es");
+            const requestedProvince = normalized.includes("buenos aires") ? "buenos aires" : "";
             const place = places.find((p: any) =>
-              String(p.name ?? "").toLocaleLowerCase("es") === normalized ||
-              (normalized.includes("salto") && String(p.name ?? "").toLocaleLowerCase("es") === "salto")
+              String(p.name ?? "").toLocaleLowerCase("es") === searchName.toLocaleLowerCase("es") &&
+              (!requestedProvince || String(p.admin1 ?? "").toLocaleLowerCase("es").includes(requestedProvince))
             ) ?? places[0];
             const days = Number.isInteger(args.days) ? Math.max(1, Math.min(7, args.days)) : 3;
             const forecastUrl = new URL("https://api.open-meteo.com/v1/forecast");
