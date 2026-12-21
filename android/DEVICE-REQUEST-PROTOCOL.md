@@ -1,7 +1,7 @@
 # Protocolo de solicitudes firmadas del teléfono
 
 Estado: protocolo implementado en backend y cliente Android; pendiente de prueba funcional de extremo a extremo en un teléfono real.
-Fecha: 2026-12-17.
+Fecha inicial: 2026-12-17. Estado de despliegue actualizado: 2026-12-21.
 
 ## Objetivo
 
@@ -73,10 +73,10 @@ La verificación criptográfica se realiza en la Edge Function; `ia_personal_reg
 ## Implementación disponible en backend y cliente
 
 - Helper Android de firma ECDSA implementado en `DeviceRequestSigner.kt`.
-- Edge Function `ia-device-auth` v5: `/verify`, `/commands/next` y `/commands/{id}/state` verifican firma, vigencia, dispositivo activo y nonce único. Los cuerpos de cambio de estado también se firman.
+- Edge Function `ia-device-auth` v6 (activa en producción): `/verify`, `/commands/next` y `/commands/{id}/state` verifican firma, vigencia, dispositivo activo y nonce único. Los cuerpos de cambio de estado también se firman.
 - RPC de consulta de clave pública, registro atómico de nonce y cola privada aplicadas, restringidas a `service_role`.
 - La cola permite solo acciones enumeradas, caducidad breve, lease temporal y transiciones que exigen confirmación local. Al revocar un dispositivo se cancelan las órdenes pendientes; una orden que ya está en `executing` no puede detenerse retroactivamente.
-- `ia-device-command-admin` v2 exige JWT válido del propietario para crear órdenes; no confía en `owner_id` recibido del cliente.
+- `ia-device-command-admin` v4 (activa en producción) exige JWT válido del propietario para crear órdenes; no confía en `owner_id` recibido del cliente.
 - La app incluye consulta manual y un diálogo «Autorizar/Rechazar»; valida otra vez el tipo de orden antes de ejecutar una actividad permitida. La compilación más reciente registrada terminó correctamente (run `50028007798`, commit `5dfd8f7`).
 - Tanto inscripción como solicitudes firmadas envían la clave publicable `apikey` del proyecto Supabase; no es una clave secreta.
 
@@ -84,11 +84,20 @@ La verificación criptográfica se realiza en la Edge Function; `ia_personal_reg
 
 - Prueba real con un teléfono emparejado y sesión autenticada.
 - Pruebas de firma real, repetición de nonce, vencimiento, revocación, autorización/rechazo y registro de resultado.
-- Revisión operativa de límites de frecuencia del endpoint público de inscripción. El código de vínculo tiene 256 bits de entropía, un solo uso y vencimiento breve; aun así, no se debe describir el endpoint como limitado por tasa hasta implementar y verificar ese control.
+- Prueba operativa del límite de frecuencia del endpoint público de inscripción. El código de vínculo tiene 256 bits de entropía, un solo uso y vencimiento breve; el control por IP está implementado, pero falta probar su respuesta 429 en producción.
 
 Este documento define el contrato antes de programar ambas puntas. No es prueba de que el control remoto esté disponible.
 
 
 ### Protección de inscripción — actualización 2026-12-17
 
-El endpoint público `ia-device-enroll` v3 exige `cf-connecting-ip` del ingreso alojado y falla cerrado si falta. No usa `X-Forwarded-For` para decisiones de seguridad. Calcula HMAC-SHA-256 del origen con la clave secreta del backend y almacena solo ese identificador derivado. La RPC privada aplica un máximo de 10 solicitudes por IP en 10 minutos, con respuesta HTTP 429 y `Retry-After`. La tabla tiene RLS y la RPC solo puede ejecutarse con `service_role`. Esto reduce abuso desde una sola IP, pero no constituye una defensa completa contra ataques distribuidos.
+El endpoint público `ia-device-enroll` v4 (activa en producción) exige `cf-connecting-ip` del ingreso alojado y falla cerrado si falta. No usa `X-Forwarded-For` para decisiones de seguridad. Calcula HMAC-SHA-256 del origen con la clave secreta del backend y almacena solo ese identificador derivado. La RPC privada aplica un máximo de 10 solicitudes por IP en 10 minutos, con respuesta HTTP 429 y `Retry-After`. La tabla tiene RLS y la RPC solo puede ejecutarse con `service_role`. Esto reduce abuso desde una sola IP, pero no constituye una defensa completa contra ataques distribuidos.
+
+## Estado de despliegue verificado — 2026-12-21
+
+- `ia-device-enroll` v4 está activa. La IP se toma de `cf-connecting-ip`, se deriva con HMAC usando el secreto de backend y la RPC `ia_personal_check_device_enroll_rate_limit` aplica 10 solicitudes por ventana de 10 minutos por origen derivado. La tabla de límites solo es accesible a `service_role`; la función RPC también está restringida a `service_role`.
+- `ia-device-auth` v6 está activa para verificación, consulta de órdenes y actualización de estados firmados.
+- `ia-device-pairing-admin` v2 y `ia-device-command-admin` v4 están activas y requieren JWT; además validan la sesión con `auth.getUser`.
+- El cliente web incluye emisión de código temporal, consulta y revocación de dispositivos, y envío de acciones enumeradas.
+- La aplicación Android de esta rama compila. El Release `android-latest` fue publicado el 2026-12-21.
+- Esto acredita implementación, despliegue y compilación. No acredita emparejamiento ni ejecución real en el Motorola; esas pruebas siguen pendientes.
