@@ -528,10 +528,18 @@ Deno.serve(async (req: Request) => {
             if (!places.length) throw new Error("No encontré esa localidad. Indicá ciudad y provincia.");
             const normalized = requestedLocation.toLocaleLowerCase("es");
             const requestedProvince = normalized.includes("buenos aires") ? "buenos aires" : "";
-            const place = places.find((p: any) =>
-              String(p.name ?? "").toLocaleLowerCase("es") === searchName.toLocaleLowerCase("es") &&
-              (!requestedProvince || String(p.admin1 ?? "").toLocaleLowerCase("es").includes(requestedProvince))
-            ) ?? places[0];
+            const exactNameMatches = places.filter((p: any) =>
+              String(p.name ?? "").toLocaleLowerCase("es") === searchName.toLocaleLowerCase("es")
+            );
+            const place = requestedProvince
+              ? exactNameMatches.find((p: any) =>
+                  String(p.admin1 ?? "").toLocaleLowerCase("es").includes(requestedProvince)
+                )
+              : exactNameMatches[0] ?? places[0];
+            if (!place) throw new Error("Encontré localidades con ese nombre, pero ninguna coincide con la provincia indicada. No voy a usar una ubicación distinta; indicá ciudad y provincia."); 
+            if (!Number.isFinite(Number(place.latitude)) || !Number.isFinite(Number(place.longitude))) {
+              throw new Error("El servicio de ubicación no devolvió coordenadas válidas.");
+            }
             const days = Number.isInteger(args.days) ? Math.max(1, Math.min(7, args.days)) : 3;
             const forecastUrl = new URL("https://api.open-meteo.com/v1/forecast");
             forecastUrl.search = new URLSearchParams({
