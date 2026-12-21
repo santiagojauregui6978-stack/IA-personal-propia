@@ -85,7 +85,7 @@ internal class DeviceExecutionPolicyStore(context: Context) {
             Policy(enabled = false, allowedActions = policy.allowedActions)
         }
         val actions = JSONArray()
-        safePolicy.allowedActions.sorted().forEach(actions::put)
+        safePolicy.allowedActions.sorted().forEach { actions.put(it) }
         val plaintext = JSONObject()
             .put("version", CURRENT_VERSION)
             .put("enabled", safePolicy.enabled)
