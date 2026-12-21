@@ -1,7 +1,7 @@
 # Emparejamiento seguro del teléfono — diseño técnico
 
-Fecha: 2026-12-17
-Estado: backend y cliente Android implementados y desplegados/compilados; pendiente de prueba funcional de extremo a extremo con un teléfono real.
+Fecha inicial: 2026-12-17
+Estado actualizado al 2026-12-21: backend y cliente Android implementados y desplegados/compilados; pendiente de prueba funcional de extremo a extremo con un teléfono real.
 
 ## Objetivo
 
@@ -142,3 +142,12 @@ La migración se aplicó en Supabase y se guardó en la rama `main`. No se crear
 ### Protección antiabuso del vínculo — 2026-12-17
 
 `ia-device-enroll` v3 aplica un límite atómico de 10 solicitudes por IP cada 10 minutos usando `cf-connecting-ip`, HMAC-SHA-256 y una RPC privada accesible solo por `service_role`. Si no llega el encabezado confiable, el endpoint falla cerrado. No se confía en `X-Forwarded-For` del cliente. El límite es una capa adicional, no una protección completa contra redes distribuidas.
+
+## Verificación de versiones y protección de inscripción — 2026-12-21
+
+- Endpoint público de inscripción activo: `ia-device-enroll` v4. Requiere `cf-connecting-ip` del ingreso alojado y falla cerrado si falta.
+- La IP no se almacena directamente: se calcula HMAC-SHA-256 usando el secreto de backend. La RPC privada `ia_personal_check_device_enroll_rate_limit` limita a 10 solicitudes por origen derivado en 10 minutos; al exceder responde 429 con `Retry-After`.
+- La tabla `private.device_enroll_rate_limits` tiene RLS y no concede acceso a `anon` ni `authenticated`; la RPC solo concede ejecución a `service_role`.
+- Autenticación de solicitudes firmadas activa: `ia-device-auth` v6. Administración de emparejamiento: `ia-device-pairing-admin` v2. Administración de órdenes: `ia-device-command-admin` v4.
+- La web activa incluye generación de código de 5 minutos, copia, lista y revocación de dispositivos y controles para crear órdenes de prueba.
+- No se realizó una solicitud real de inscripción ni se consumió código durante esta auditoría. La prueba de extremo a extremo en el Motorola continúa pendiente.
