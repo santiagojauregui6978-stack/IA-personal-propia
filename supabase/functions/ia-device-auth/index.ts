@@ -132,12 +132,14 @@ Deno.serve(async (req: Request) => {
       !/^[1-9][0-9]{9,11}$/.test(timestamp) ||
       !/^[A-Za-z0-9_-]{43}$/.test(nonceText) ||
       !/^[A-Za-z0-9_-]{86}$/.test(signatureText)) {
+    console.warn("device_auth_reject:header_format");
     return response(401, { error: "invalid_device_authentication" }, origin);
   }
 
   const timestampSeconds = Number(timestamp);
   const nowSeconds = Math.floor(Date.now() / 1000);
   if (!Number.isSafeInteger(timestampSeconds) || Math.abs(nowSeconds - timestampSeconds) > 60) {
+    console.warn("device_auth_reject:timestamp_window");
     return response(401, { error: "request_expired" }, origin);
   }
 
@@ -178,6 +180,7 @@ Deno.serve(async (req: Request) => {
   const signatureBytes = decodeBase64Url(signatureText);
   if (!nonceBytes || nonceBytes.length !== 32 || base64Url(nonceBytes) !== nonceText ||
       !signatureBytes || signatureBytes.length !== 64 || base64Url(signatureBytes) !== signatureText) {
+    console.warn("device_auth_reject:base64_or_signature_length");
     return response(401, { error: "invalid_device_authentication" }, origin);
   }
 
@@ -202,6 +205,10 @@ Deno.serve(async (req: Request) => {
   const keyRow = Array.isArray(keyRows) ? keyRows[0] : null;
   const publicKeyBytes = fromPostgresBytea(keyRow?.public_key);
   if (keyError || !keyRow || keyRow.status !== "active" || !publicKeyBytes) {
+    console.warn("device_auth_reject:key_lookup", JSON.stringify({
+      rpc_error: Boolean(keyError), row_found: Boolean(keyRow),
+      active: keyRow?.status === "active", public_key_present: Boolean(publicKeyBytes),
+    }));
     return response(401, { error: "device_not_active" }, origin);
   }
 
@@ -219,8 +226,12 @@ Deno.serve(async (req: Request) => {
       signatureBytes,
       new TextEncoder().encode(canonical),
     );
-    if (!valid) return response(401, { error: "invalid_device_signature" }, origin);
-  } catch {
+    if (!valid) {
+      console.warn("device_auth_reject:signature_mismatch");
+      return response(401, { error: "invalid_device_signature" }, origin);
+    }
+  } catch (error) {
+    console.warn("device_auth_reject:signature_exception", String(error).slice(0, 180));
     return response(401, { error: "invalid_device_signature" }, origin);
   }
 
@@ -232,6 +243,11 @@ Deno.serve(async (req: Request) => {
     p_expires_at: expiresAt,
   });
   if (nonceError) {
+    console.warn("device_auth_reject:nonce_registration", JSON.stringify({
+      replay: nonceError.message?.includes("device_nonce_replayed"),
+      inactive: nonceError.message?.includes("device_not_active"),
+      code: nonceError.code ?? null,
+    }));
     const replay = nonceError.message?.includes("device_nonce_replayed");
     const inactive = nonceError.message?.includes("device_not_active");
     return response(401, {
