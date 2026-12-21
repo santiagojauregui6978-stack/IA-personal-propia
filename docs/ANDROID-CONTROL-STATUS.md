@@ -425,3 +425,24 @@ Los avisos restantes del asesor de seguridad siguen siendo: pg_net instalado en 
 - Verificación posterior: `anon_execute=false`, `authenticated_execute=false`, `service_role_execute=true`, `owner_execute=true`. Una nueva consulta confirmó que no quedan funciones del esquema `private` ejecutables por anon ni authenticated.
 - Se probó el disparador dentro de una transacción temporal bajo `service_role`: el timestamp se actualizó correctamente. La transacción se revirtió y no dejó filas ni cambios de prueba.
 - No se modificaron las políticas RLS ni los permisos de las tablas de datos.
+
+## Revisión de sincronización web–Android — 2026-12-21
+
+Se realizó una nueva lectura de las funciones activas de Supabase y de las fuentes web/Android:
+
+- `ia-personal-web` está ACTIVE en v37. Se comparó el archivo servido con `main`: el HTML y JavaScript coinciden; la única diferencia encontrada está en cabeceras HTTP (`Permissions-Policy: microphone=(self)`), no en la lógica de la interfaz.
+- `ia-device-pairing-admin` v2 y `ia-device-command-admin` v4 están ACTIVE y exigen JWT en el gateway (`verify_jwt=true`). Ambas funciones vuelven a validar el token con `auth.getUser(token)` y derivan el propietario de la sesión; no aceptan un `owner_id` del navegador.
+- `ia-device-enroll` v4 es público por diseño para el primer vínculo, pero solo acepta el código temporal y la clave pública; consume el desafío mediante una RPC atómica y no recibe un propietario elegido por el cliente.
+- `ia-device-auth` v6 autentica al teléfono con firma ECDSA P-256, timestamp, nonce y clave pública registrada. El backend rechaza solicitudes repetidas y dispositivos revocados.
+- La aplicación Android mantiene la clave privada en Android Keystore. El sondeo de órdenes es manual, mediante el botón «Buscar órdenes pendientes»; no hay servicio automático en segundo plano.
+- Antes de ejecutar, Android vuelve a validar tipo y payload contra una lista local cerrada y muestra un diálogo «Autorizar / Rechazar». Solo después de autorizar registra los estados del comando e intenta abrir una actividad permitida.
+- La lista remota sigue limitada a WhatsApp, Chrome, cámara, ajustes generales, Bluetooth y alarmas. No se encontró ejecución de comandos arbitrarios, shell, envío de mensajes ni automatización de pagos.
+
+### Límites de esta revisión
+
+- Esta fue una auditoría estática de código y versiones activas; no se generaron códigos, no se vincularon dispositivos ni se enviaron órdenes.
+- No se probó el inicio de sesión desde el Motorola, el vínculo real, la firma desde Android ni el diálogo de confirmación en el equipo físico.
+- La clave de firma Android está configurada sin autenticación biométrica del Keystore (`setUserAuthenticationRequired(false)`). La autorización de cada acción remota sigue dependiendo del diálogo explícito de la app; no se modificó ese diseño en esta revisión.
+- Por lo tanto, la sincronización web–teléfono está implementada en código y desplegada en backend, pero todavía no puede declararse operativa en el Motorola hasta completar la prueba física.
+
+No se habilitó el worker, cron ni sondeo automático. Se conserva la confirmación local obligatoria.
