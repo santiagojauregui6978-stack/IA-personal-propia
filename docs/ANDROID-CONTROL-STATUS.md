@@ -446,3 +446,13 @@ Se realizó una nueva lectura de las funciones activas de Supabase y de las fuen
 - Por lo tanto, la sincronización web–teléfono está implementada en código y desplegada en backend, pero todavía no puede declararse operativa en el Motorola hasta completar la prueba física.
 
 No se habilitó el worker, cron ni sondeo automático. Se conserva la confirmación local obligatoria.
+
+## APK Android recompilado — 2026-12-21
+
+- La rama `android-companion-foundation`, commit `681565dc0e1dcb6eda2a456fc6d4c8a502abd679`, compiló correctamente en GitHub Actions, run `50795628972` (run 53).
+- Los pasos de compilación, publicación del artefacto y publicación del Release terminaron en `success`.
+- El APK publicado es `app-debug.apk`, tamaño 838.065 bytes, SHA-256 `46539ce302f1a925363ce75d427bea035e6d55fff2d1cf95357ad502083fb5cc`.
+- Release estable de referencia `android-latest`: https://github.com/santiagojauregui6978-stack/IA-personal-propia/releases/tag/android-latest
+- Descarga directa: https://github.com/santiagojauregui6978-stack/IA-personal-propia/releases/download/android-latest/app-debug.apk
+- El artefacto de Actions `ia-personal-android-debug` (ID `17435142403`) también está disponible hasta el 21-03-2027.
+- La compilación correcta confirma que el APK se genera; no confirma instalación, emparejamiento ni funcionamiento físico en el Motorola Edge 60 Fusion.
