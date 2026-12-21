@@ -425,7 +425,7 @@ Deno.serve(async (req: Request) => {
         && /\b(whatsapp|chrome|c[aá]mara|bluetooth|ajustes|alarmas)\b/i.test(latestUserText);
       const explicitPhoneStatus = /\b(consult[aá]|revis[aá]|decime|dec[ií]me|cu[aá]l es|c[oó]mo va|como va|estado|situaci[oó]n)\b/i.test(latestUserText)
         && /\b(orden|tel[eé]fono|motorola|whatsapp|chrome|c[aá]mara|bluetooth|ajustes|alarma|acci[oó]n)\b/i.test(latestUserText);
-      const explicitWeatherRequest = /\b(clima|tiempo|pron[oó]stico|temperatura|lluvia|llover|llueve|llovizna|tormenta|viento|humedad|[íi]ndice uv|radiaci[oó]n uv)\b/i.test(latestUserText);
+      const explicitWeatherRequest = /\b(clima|tiempo|pron[oó]stico|temperatura|sensaci[oó]n t[eé]rmica|lluvia|llover|llueve|llovizna|tormenta|viento|humedad|[íi]ndice uv|radiaci[oó]n uv|amanecer|atardecer|salida del sol|puesta del sol)\b/i.test(latestUserText);
       const projectTools = [
         { type: "function", function: { name: "create_project_task", description: "Crear una tarea dentro del proyecto activo. Usar solo cuando el usuario lo pidió explícitamente.", parameters: { type: "object", additionalProperties: false, properties: { title: { type: "string", description: "Título claro y concreto, máximo 160 caracteres." }, description: { type: "string", description: "Detalle opcional de la tarea." }, priority: { type: "integer", minimum: 1, maximum: 5, description: "Prioridad de 1 a 5; 3 si no se indicó." } }, required: ["title"] } } },
         { type: "function", function: { name: "update_project_plan", description: "Actualizar la situación actual y/o el próximo paso del proyecto activo. Usar solo cuando el usuario lo pidió explícitamente.", parameters: { type: "object", additionalProperties: false, properties: { current_state: { type: "string", description: "Nueva situación actual." }, next_step: { type: "string", description: "Nuevo próximo paso concreto." } }, required: [] } } },
@@ -456,7 +456,7 @@ Deno.serve(async (req: Request) => {
       const weatherTools = [
         { type: "function", function: {
           name: "get_live_weather",
-          description: "Consultar clima y pronóstico meteorológico real para una localidad. Usar solo cuando el usuario pregunta por clima, temperatura, lluvia, viento, humedad o índice UV. Si no especifica localidad, usar Salto, Buenos Aires, Argentina.",
+          description: "Consultar clima y pronóstico meteorológico real para una localidad. Usar solo cuando el usuario pregunta por clima, temperatura, sensación térmica, lluvia, viento, humedad, índice UV, amanecer o atardecer. Si no especifica localidad, usar Salto, Buenos Aires, Argentina.",
           parameters: {
             type: "object", additionalProperties: false,
             properties: {
