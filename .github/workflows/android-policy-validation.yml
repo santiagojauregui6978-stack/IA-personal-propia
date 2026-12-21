@@ -44,4 +44,14 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          script: cd android && gradle --no-daemon :app:connectedDebugAndroidTest
+          script: |
+            cd android
+            set +e
+            gradle --no-daemon :app:connectedDebugAndroidTest
+            test_status=$?
+            if [ "$test_status" -ne 0 ]; then
+              echo "::group::Android emulator logcat after instrumentation failure"
+              adb logcat -d -v threadtime | tail -n 500
+              echo "::endgroup::"
+            fi
+            exit "$test_status"
