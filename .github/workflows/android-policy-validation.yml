@@ -1,0 +1,37 @@
+name: Validar base de política Android
+
+on:
+  push:
+    branches:
+      - android-local-policy-foundation
+    paths:
+      - "android/**"
+      - ".github/workflows/android-policy-validation.yml"
+  pull_request:
+    branches:
+      - android-local-policy-foundation
+    paths:
+      - "android/**"
+      - ".github/workflows/android-policy-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Preparar Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Compilar sin publicar APK
+        working-directory: android
+        run: gradle --no-daemon :app:assembleDebug
