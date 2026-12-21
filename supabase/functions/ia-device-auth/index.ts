@@ -101,8 +101,23 @@ Deno.serve(async (req: Request) => {
 
   const parsedUrl = new URL(req.url);
   const pathname = parsedUrl.pathname;
-  if (!pathname.startsWith(PREFIX) || parsedUrl.search) return response(404, { error: "not_found" }, origin);
-  const requestPath = pathname.slice(PREFIX.length) || "/";
+  if (parsedUrl.search) return response(404, { error: "not_found" }, origin);
+
+  // Supabase ingress/runtime may expose the function path either with the
+  // gateway prefix or with the function name already stripped. Normalize
+  // only the exact supported route shapes; never accept arbitrary suffixes.
+  const routeCandidates = [
+    pathname.startsWith(PREFIX) ? pathname.slice(PREFIX.length) || "/" : null,
+    pathname.startsWith("/ia-device-auth/") ? pathname.slice("/ia-device-auth".length) : null,
+    pathname,
+  ].filter((value): value is string => value !== null);
+  const requestPath = routeCandidates.find((value) =>
+    value === "/verify" ||
+    value === "/commands/next" ||
+    /^\/commands\/[0-9a-f-]{36}\/state$/i.test(value)
+  );
+  if (!requestPath) return response(404, { error: "not_found" }, origin);
+
   const isVerify = requestPath === "/verify";
   const isNext = requestPath === "/commands/next";
   const stateMatch = requestPath.match(/^\/commands\/([0-9a-f-]{36})\/state$/i);
