@@ -1,0 +1,48 @@
+name: Compilar aplicación Android (prueba)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - android-companion-foundation
+    paths:
+      - "android/**"
+      - ".github/workflows/android-debug.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Preparar Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Compilar APK de prueba
+        working-directory: android
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Publicar APK como artefacto de prueba
+        uses: actions/upload-artifact@v4
+        with:
+          name: ia-personal-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publicar instalador estable en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: IA Personal para Android
+          prerelease: true
+          make_latest: true
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
