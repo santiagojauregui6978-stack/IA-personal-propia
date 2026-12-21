@@ -9,6 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyPairGenerator
+import java.security.spec.ECGenParameterSpec
 
 @RunWith(AndroidJUnit4::class)
 class DeviceExecutionPolicyStoreTest {
@@ -61,9 +65,30 @@ class DeviceExecutionPolicyStoreTest {
 
     @Test
     fun revokeDeletesPolicyAndLeavesSigningKeyAlone() {
-        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val signingAlias = "ia_personal_device_signing_v1"
-        val signingKeyExistedBefore = keyStore.containsAlias(signingAlias)
+        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (keyStore.containsAlias(signingAlias)) {
+            keyStore.deleteEntry(signingAlias)
+        }
+
+        val generator = KeyPairGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_EC,
+            "AndroidKeyStore"
+        )
+        val spec = KeyGenParameterSpec.Builder(
+            signingAlias,
+            KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+        )
+            .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+            .setDigests(KeyProperties.DIGEST_SHA256)
+            .setUserAuthenticationRequired(false)
+            .build()
+        generator.initialize(spec)
+        val generatedKey = generator.generateKeyPair()
+        assertEquals("EC", generatedKey.public.algorithm)
+
+        val before = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        assertTrue("The ECDSA pairing key must exist before policy revocation", before.containsAlias(signingAlias))
 
         store.save(DeviceExecutionPolicyStore.Policy(enabled = false, allowedActions = setOf("open_whatsapp")))
         store.revoke()
@@ -71,7 +96,8 @@ class DeviceExecutionPolicyStoreTest {
         assertFalse(store.read().enabled)
         assertTrue(store.read().allowedActions.isEmpty())
         val after = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        assertEquals(signingKeyExistedBefore, after.containsAlias(signingAlias))
+        assertTrue("Policy revocation must preserve the ECDSA pairing key", after.containsAlias(signingAlias))
+        assertEquals("EC", (after.getCertificate(signingAlias).publicKey).algorithm)
     }
 
     @Test
