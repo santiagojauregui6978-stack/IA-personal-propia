@@ -19,6 +19,16 @@ La versión de GitHub Pages es el primer prototipo estático y no es la aplicaci
 - Instalación como PWA en la pantalla de inicio.
 - Límite de consumo del chat: 20 solicitudes por propietario por ventana fija de 60 segundos; ante fallo del control de límite, el backend bloquea la solicitud.
 
+## Estado de producción verificado — 21-12-2026
+
+Esta sección refleja la consulta más reciente al proyecto Supabase y prevalece sobre los registros históricos de versiones anteriores que siguen más abajo.
+
+- PWA privada `ia-personal-web`: versión **37** activa. `verify_jwt=false` porque entrega el shell de la aplicación; las operaciones privadas se autentican desde el cliente y sus funciones/API.
+- API privada `ia-personal-api`: versión **43** activa. La puerta de enlace tiene `verify_jwt=false`, pero el código valida manualmente el Bearer token con `supabase.auth.getUser(token)` antes de atender rutas. No describir esta versión como `verify_jwt=true`.
+- El código de GitHub de la API contiene cambios meteorológicos posteriores a la versión activa: consulta a Open-Meteo y mejoras para reconocer sensación térmica, amanecer/atardecer y evitar seleccionar una localidad de otra provincia. Esos cambios **todavía no están desplegados**; producción sigue en v43.
+- No se realizó todavía una prueba integral de clima desde una sesión autenticada de la PWA ni desde el Motorola. Una respuesta HTTP exitosa de otros endpoints no demuestra que el clima funcione.
+- La activación del trabajador autónomo/cron continúa pendiente y no debe habilitarse hasta completar las pruebas y revisar sus permisos.
+
 ## Estado técnico
 - PWA privada: función `ia-personal-web` versión 15 activa. Se corrigieron las rutas del manifiesto, icono y trabajador de servicio para que apunten a las rutas reales de Supabase.
 - API privada: función `ia-personal-api` versión 27 activa y con JWT obligatorio; las respuestas incluyen `Cache-Control: no-store`.
