@@ -9,7 +9,7 @@ on:
       - ".github/workflows/android-policy-validation.yml"
   pull_request:
     branches:
-      - android-local-policy-foundation
+      - android-unattended-architecture
     paths:
       - "android/**"
       - ".github/workflows/android-policy-validation.yml"
