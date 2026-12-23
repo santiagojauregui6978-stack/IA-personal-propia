@@ -221,3 +221,17 @@ Por tanto, hoy no hay un flujo de producto explícito para conceder autonomía p
 **Requisito para la corrección:** además de cambiar el default para tareas nuevas, no basta con agregar un botón. Debe existir una ruta/RPC autenticada con verificación de propietario, transición explícita false→true, confirmación clara en la interfaz, evento de auditoría idempotente y controles de permisos que impidan saltarse esa ruta. Las operaciones de estado existentes deben seguir funcionando. Antes de restringir UPDATE a nivel de columnas hay que inventariar y probar todas las escrituras actuales de tareas para no romper el producto.
 
 La inspección fue de solo lectura; no se alteraron Edge Functions, interfaz activa, permisos ni datos.
+
+
+### Reconstrucción adicional del tramo histórico de tareas
+
+Se consultaron los registros de `supabase_migrations.schema_migrations` que contienen las definiciones de creación de tareas, seguridad y autonomía. El historial remoto permite reconstruir esta secuencia:
+
+1. `20261216212124` — `add_personal_task_and_memory_workflows`: creó `ia_personal_create_task`, `ia_personal_list_tasks` y la primera versión de `ia_personal_set_task_status`. La creación inserta en `private.tasks` sin especificar `autonomy_enabled`.
+2. `20261216212246` — `harden_personal_rpc_security`: cambió funciones de tareas a `SECURITY INVOKER` y concedió `authenticated` UPDATE sobre la tabla privada `tasks` junto con otras tablas.
+3. `20261216212412` — `prepare_autonomous_worker_queue`: agregó `autonomy_enabled NOT NULL DEFAULT true` y la cola/funciones del worker.
+4. `20261217164301` — `add_idempotent_create_requests`: agregó envoltorios idempotentes para crear tareas y proyectos; el wrapper de tarea llama a `ia_personal_create_task` y hereda su comportamiento.
+
+Los tres primeros registros no tienen archivos SQL locales con esos nombres canónicos en `main`. El archivo local `20261217165000_add_idempotent_create_requests.sql` contiene el wrapper idempotente que llama a la función de creación, pero no incluye la definición base de `ia_personal_create_task`. El archivo local de planificación de proyectos crea `ia_personal_create_project_task`, también omitiendo autonomía. Por ello la divergencia afecta al origen y seguridad de las funciones base, no solamente a la configuración del worker.
+
+**Implicación:** no preparar todavía una migración funcional ni una revocación de permisos basándose únicamente en los archivos locales disponibles. Primero debe recuperarse y cotejarse el SQL histórico remoto completo, incluyendo grants, cambios SECURITY INVOKER/DEFINER, políticas RLS y dependencias. No reejecutar esos registros históricos; cualquier corrección futura debe ser una migración nueva y compatible con el estado remoto actual.
