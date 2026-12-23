@@ -454,3 +454,42 @@ También se comprobó la matriz de tabla para authenticated:
 - `private.project_events`: SELECT, INSERT y DELETE a nivel tabla. RLS incluye política owner-scoped DELETE, por lo que authenticated puede borrar eventos propios de proyecto.
 
 Este último punto amplía el riesgo de integridad del historial de proyecto: aunque los eventos de tareas no se pueden borrar directamente con authenticated, los eventos de proyecto sí pueden borrarse para el propietario. Antes de usar `project_events` como evidencia de auditoría o consentimiento, habrá que reservar sus operaciones de escritura/borrado a funciones controladas y verificar qué funciones legítimas dependen de esos permisos. No se modificó ningún privilegio ni política.
+
+## Auditoría ampliada de integridad de eventos de proyecto (2026-12-23)
+
+Se revisaron las definiciones activas de funciones PostgreSQL que contienen escrituras o lecturas de `private.project_events`, junto con privilegios efectivos y políticas RLS. La consulta fue de solo lectura.
+
+### Privilegios efectivos confirmados
+
+| Rol | SELECT | INSERT | UPDATE | DELETE |
+|---|---:|---:|---:|---:|
+| anon | no | no | no | no |
+| authenticated | sí | sí | no | sí |
+| service_role | no | no | no | no |
+
+Para `authenticated`, las políticas RLS observadas son owner-scoped para SELECT, INSERT y DELETE. No hay política UPDATE. Por tanto, el propietario autenticado puede insertar eventos propios y borrar eventos de sus proyectos; no puede actualizarlos directamente. El rol anon no tiene privilegios de tabla. La matriz es de privilegios efectivos PostgreSQL y no presupone que el esquema private esté expuesto por PostgREST.
+
+### Funciones que dependen de project_events
+
+La inspección de definiciones activas identificó, entre otras, estas funciones SECURITY INVOKER ejecutables por authenticated:
+
+- `ia_personal_create_project_task`: crea tarea, evento de tarea y evento `task_created` en el proyecto.
+- Ambas sobrecargas de `ia_personal_set_task_status`: generan eventos de cambio de estado en el proyecto cuando la tarea pertenece a uno.
+- `ia_personal_add_project_memory` y `ia_personal_create_project_memory_proposals`: registran eventos tipo `note` al agregar memorias.
+- Ambas sobrecargas de `ia_personal_set_project_memory_verification`: registran eventos tipo `decision`.
+- Ambas sobrecargas de `ia_personal_update_project_plan`: registran `plan_updated`.
+- Ambas sobrecargas de `ia_personal_log_project_event`: permiten registrar eventos genéricos dentro de un conjunto de tipos admitidos; la variante con request_id comprueba idempotencia y coincidencia del payload.
+
+Estas funciones también pueden depender de permisos sobre otras tablas (por ejemplo tasks, task_events, project_memory_entries y projects). No se deben cambiar sus modos de seguridad o grants de manera aislada.
+
+### Implicaciones
+
+1. Revocar INSERT o DELETE directo sobre `project_events` sin una estrategia compatible puede romper varias operaciones legítimas actuales.
+2. Mantener las RPC genéricas sin revisar sus reglas tampoco convierte el historial en evidencia de auditoría inmutable: el usuario puede registrar eventos tipo note/decision/change y borrar eventos propios directamente.
+3. Un evento libre no debe conceder autonomía ni representar consentimiento. El consentimiento de una tarea debe residir en un registro separado y protegido, escrito por una operación específica que valide propietario, tarea, decisión, versión de política y clave idempotente.
+4. Antes de restringir `project_events`, se debe inventariar qué rutas de Edge Functions, herramientas del chat y clientes llaman a cada sobrecarga, y decidir qué operaciones históricas deben conservarse como funciones controladas.
+5. No se debe conceder acceso directo a service_role ni inferir que carece de acceso operativo a través de funciones privilegiadas; los permisos deben verificarse por cada función y contexto de ejecución.
+
+### Estado
+
+Solo inspección y documentación. No se modificaron grants, políticas, funciones, tablas, eventos ni datos de Supabase. El cron del worker sigue inactivo. Esta ampliación no autoriza aplicar migraciones ni habilitar autonomía.
