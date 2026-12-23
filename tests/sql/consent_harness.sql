@@ -395,6 +395,29 @@ END;
 $$;
 RESET ROLE;
 
+-- Idempotent grant retry must not create a duplicate security audit event.
+DO $
+DECLARE
+  v_task_events integer;
+  v_device_events integer;
+BEGIN
+  SELECT count(*) INTO v_task_events
+  FROM private.security_audit_events
+  WHERE owner_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    AND request_id = 'aaaaaaaa-0000-4000-8000-000000000001'
+    AND event_type = 'consent_granted';
+  SELECT count(*) INTO v_device_events
+  FROM private.security_audit_events
+  WHERE owner_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    AND request_id = 'aaaaaaaa-0000-4000-8000-000000000021'
+    AND event_type = 'consent_granted';
+  IF v_task_events <> 1 OR v_device_events <> 1 THEN
+    RAISE EXCEPTION 'grant_audit_event_count_invalid: task %, device %', v_task_events, v_device_events;
+  END IF;
+END;
+$;
+\echo 'PASS: each grant has exactly one audit event'
+
 -- Owner B cannot see or revoke A's consent.
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', false);
