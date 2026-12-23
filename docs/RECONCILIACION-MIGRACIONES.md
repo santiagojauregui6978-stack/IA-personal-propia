@@ -493,3 +493,28 @@ Estas funciones también pueden depender de permisos sobre otras tablas (por eje
 ### Estado
 
 Solo inspección y documentación. No se modificaron grants, políticas, funciones, tablas, eventos ni datos de Supabase. El cron del worker sigue inactivo. Esta ampliación no autoriza aplicar migraciones ni habilitar autonomía.
+
+## Trazabilidad de escrituras desde Edge Function activa (ia-personal-api v43)
+
+Se recuperó el código activo de solo lectura (versión 43; no se desplegó ni modificó) y se cotejaron los puntos de llamada RPC con las funciones PostgreSQL auditadas.
+
+| Operación HTTP / flujo | RPC llamada |
+|---|---|
+| POST `/projects/{id}/tasks` sin request_id | `ia_personal_create_project_task` |
+| POST `/projects/{id}/tasks` con request_id | `ia_personal_create_project_task_idempotent` |
+| POST `/projects/{id}/plan` | `ia_personal_update_project_plan` (request_id opcional en API; la variante con request_id se usa cuando se envía) |
+| POST `/projects/{id}/memory` | `ia_personal_add_project_memory` |
+| POST `/projects/{id}/events` | `ia_personal_log_project_event` (request_id opcional en API; la variante con request_id se usa cuando se envía) |
+| POST verificación de memoria de proyecto | `ia_personal_set_project_memory_verification` (request_id opcional en API) |
+| POST cambio de estado de tarea | `ia_personal_set_task_status` (request_id opcional en API) |
+| Extracción automática de propuestas de memoria | `ia_personal_create_project_memory_proposals` junto con la RPC de memorias globales |
+| Herramientas del chat de proyecto: crear tarea / actualizar plan / cambiar estado | wrappers idempotentes o variantes con request_id |
+
+### Consecuencias para el plan de migración
+
+- Hay rutas activas que aún permiten omitir request_id y caer en sobrecargas no idempotentes. No retirar esas sobrecargas ni cambiar su firma hasta actualizar y probar los clientes o conservar una ruta de compatibilidad segura.
+- La ruta de alta de memoria no envía request_id y la función registra un evento internamente; su migración debe conservar el comportamiento y añadir idempotencia de manera compatible, no simplemente bloquear el INSERT.
+- La API acepta eventos de proyecto genéricos; estos eventos deben seguir siendo notas operativas y nunca equivaler a consentimiento.
+- El código de la función se consultó como versión activa, pero la inspección no demuestra que todos los clientes externos usen exclusivamente esta Edge Function. Antes de cambiar grants hay que buscar también clientes web/Android y otros RPC callers.
+- No se realizaron llamadas HTTP mutantes ni cambios en Supabase. Esta trazabilidad describe código recuperado y funciones existentes, no una prueba end-to-end.
+
