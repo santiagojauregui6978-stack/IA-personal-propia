@@ -646,3 +646,65 @@ El objetivo no es bloquear al propietario para que no pueda administrar sus dato
 Antes de revocar grants, hay que actualizar o confirmar todas las rutas que hoy llaman funciones invoker y comprobar el comportamiento de llamadas anidadas desde wrappers definer. No se puede cambiar solamente el endpoint: hay clientes existentes y rutas sin request_id que deben seguir funcionando durante la transición.
 
 **Estado:** cotejo de código activo y SQL de solo lectura. No se ejecutó DML ni se modificaron funciones, grants, RLS, Edge Functions o datos de producción.
+
+
+## Diseño propuesto para encapsular escrituras sin romper compatibilidad (2026-12-23)
+
+A partir de los grants efectivos, las definiciones de RPC y las rutas activas de `ia-personal-api`, se establece el siguiente diseño como propuesta técnica para una futura migración. No se ejecutó ni se creó SQL de producción.
+
+### Patrón recomendado
+
+1. Mantener las funciones base actuales como implementación interna inicialmente, con validación de `auth.uid()`, propietario y reglas de negocio.
+2. Crear una RPC de entrada específica por operación que conserve los argumentos y el formato de retorno que necesita la API. La entrada será `SECURITY DEFINER`, propiedad de un rol confiable, con `SET search_path = ''`, nombres de esquema cualificados, validación explícita de `auth.uid()` y de propiedad, y límites estrictos de argumentos.
+3. La RPC controlada llamará a la función base `SECURITY INVOKER`. Al ejecutarse desde el contexto del definidor, la función invoker heredará los privilegios de ese invocador. El JWT y su claim siguen disponibles para `auth.uid()`; aun así, esta cadena debe probarse con sesiones JWT reales en un entorno de pruebas antes de depender de ella.
+4. Actualizar la Edge Function para llamar a las RPC controladas. Mantener las variantes sin `request_id` durante la transición y las rutas idempotentes existentes; no introducir una idempotencia ficticia generando un UUID nuevo por reintento.
+5. Solo después de que todas las rutas legítimas usen esas entradas, retirar los grants directos DML de `authenticated` sobre las tablas privadas. Conservar SELECT owner-scoped donde sea necesario.
+6. Revocar EXECUTE de las funciones internas a `authenticated` únicamente cuando todas las llamadas legítimas hayan migrado a las entradas controladas. Las RPC públicas de entrada conservarán EXECUTE solo para los roles que deban usarlas; nunca para anon.
+
+Este patrón aprovecha la lógica de validación ya existente y evita reescribir todas las operaciones en una única migración. No se deben convertir indiscriminadamente todas las funciones base a SECURITY DEFINER: el límite privilegiado debe estar en entradas pequeñas y específicas, no en funciones genéricas.
+
+### Inventario de entradas controladas necesarias
+
+Como mínimo, deben cubrirse las rutas actuales siguientes:
+
+- Crear proyecto; crear tarea personal; crear tarea de proyecto.
+- Actualizar estado de tarea; actualizar plan de proyecto.
+- Agregar memoria de proyecto; verificar memoria de proyecto; registrar evento de proyecto.
+- Archivar memoria global; crear propuestas globales y de proyecto; decidir propuesta.
+- Cualquier flujo adicional de conversación/memoria que inserte o actualice estas tablas desde el chat o procesos de fondo.
+
+Los wrappers idempotentes de creación de proyecto y tareas ya existen como SECURITY DEFINER y pueden conservarse, tras pruebas. Las rutas sin request_id requieren entradas controladas equivalentes que mantengan su semántica actual o una actualización coordinada del cliente que introduzca request_id estable. No se revocarán permisos hasta resolver este punto.
+
+### Separación de permisos por tabla
+
+- `tasks`: retirar INSERT/UPDATE directo; en especial proteger `autonomy_enabled` y todos los campos internos del worker. La lectura puede continuar por RPC o SELECT owner-scoped.
+- `task_events`: retirar INSERT/UPDATE directo y generar eventos únicamente desde operaciones controladas; no aceptar eventos arbitrarios como consentimiento.
+- `project_events`: retirar INSERT/DELETE directo después de cubrir el registro legítimo por RPC; no tratar estos eventos como un registro inmutable de autorización.
+- `memories` y `memory_proposals`: retirar INSERT/UPDATE directo para que las propuestas solo cambien de estado mediante la RPC de decisión y el archivo mediante la RPC de archivo.
+- `projects` y `project_memory_entries`: retirar DML directo después de cubrir todas las operaciones de proyecto, plan y memoria con RPC controladas.
+
+Los permisos deben revocarse explícitamente de `anon` y `authenticated` según corresponda, comprobando ACL de tabla y columna y políticas RLS. RLS seguirá siendo defensa adicional de aislamiento por propietario; no sustituye los grants SQL.
+
+### Consentimiento de autonomía separado
+
+La autonomía se manejará en una tabla privada dedicada, no en `tasks.autonomy_enabled` modificable por el cliente ni en eventos genéricos. Propuesta de campos: propietario, tarea, versión de política, decisión, fecha de concesión, fecha de revocación, identificador de solicitud y metadatos mínimos de auditoría. Debe tener FK compuesta o validación equivalente que garantice que la tarea pertenece al propietario, unicidad por tarea/versión o solicitud según la semántica elegida, y transiciones idempotentes.
+
+La RPC de concesión requiere autenticación y consentimiento explícito del propietario; la RPC de revocación debe detener pasos futuros del worker. El worker solo reclama tareas con consentimiento vigente, versión aceptada y sin revocación. El campo heredado `autonomy_enabled` se mantendrá temporalmente como compatibilidad interna, pero su valor no será autoridad de consentimiento. El default debe cambiar a false en la misma etapa en que el nuevo gate esté listo y probado, antes de cualquier activación del cron.
+
+### Secuencia de entrega y pruebas bloqueantes
+
+A. Completar inventario de accesos directos desde todos los clientes y funciones, no solo `ia-personal-api`.
+B. Crear migración aditiva con tabla/RPC de consentimiento y entradas controladas, sin retirar grants todavía.
+C. Actualizar la Edge Function y clientes para usar las entradas controladas; ejecutar pruebas de contrato para argumentos, retornos, errores e idempotencia.
+D. En staging, probar JWT de dos propietarios y anon: lectura/escritura cruzada bloqueada; DML directo bloqueado; RPC válida owner-scoped; llamada directa a función interna bloqueada; wrapper válido; reintento idempotente; eventos no pueden falsificar consentimiento.
+E. Probar consentimiento ausente, concedido, pausado y revocado; el worker no reclama tareas sin permiso y no inicia pasos nuevos después de revocación. Probar expiración/lease y reintentos.
+F. Solo con todas las pruebas verdes, añadir revocaciones de grants y cambiar default a false. Mantener cron inactivo hasta una aprobación separada y una revisión de seguridad final.
+
+### Límites y decisiones pendientes
+
+- Falta revisar exhaustivamente si algún cliente Android/web consulta o modifica estas tablas directamente fuera de la Edge Function; el cambio de grants no debe prepararse hasta cerrar ese inventario.
+- Hay que comprobar si funciones existentes anidadas y triggers dependen de DML de authenticated; las pruebas staging deben cubrirlos.
+- La política local del teléfono y el consentimiento de autonomía del worker son controles separados: ninguno puede ampliar los permisos del otro.
+- No se implementará ninguna acción externa del worker como parte de esta migración. El worker actual sigue limitado a planificación interna.
+
+**Estado:** diseño documentado, no aplicado. No se modificaron permisos, políticas, funciones, datos, Edge Functions ni cron de producción.
