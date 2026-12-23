@@ -439,3 +439,18 @@ En un proyecto de staging aislado se deben ejecutar pruebas con roles/JWT separa
 Esta decisión es una arquitectura preliminar para preparar una migración nueva; no es SQL listo para ejecutar. Antes de escribirla se debe revisar el cuerpo completo de las funciones base y sus dependencias, probar el comportamiento SECURITY DEFINER en staging y comprobar grants efectivos por firma. El cron del worker debe permanecer inactivo. Antes del despliegue se volverán a consultar conteos y configuración remota; no se asumirá que los conteos de esta auditoría siguen vigentes.
 
 **Estado:** solo lectura y documentación. No se ejecutó DDL/DML, no se modificaron permisos ni funciones, no se alteró el default de autonomía, no se cambió el cron y no se desplegó nada en Supabase.
+
+
+### Verificación adicional de EXECUTE y permisos de eventos de proyecto (2026-12-23)
+
+Se consultó `has_function_privilege` para las seis firmas activas de creación/cambio de estado y wrappers idempotentes:
+- Las cuatro funciones base tienen EXECUTE para authenticated, no para anon ni PUBLIC; son propiedad de postgres y actualmente SECURITY INVOKER.
+- Los dos wrappers idempotentes tienen EXECUTE para authenticated, no para anon ni PUBLIC; son propiedad de postgres y actualmente SECURITY DEFINER.
+- Las funciones base y wrappers mantienen firmas distintas y deben preservarse para no romper los clientes actuales.
+
+También se comprobó la matriz de tabla para authenticated:
+- `private.tasks`: SELECT, INSERT y UPDATE; sin DELETE.
+- `private.task_events`: SELECT, INSERT y UPDATE a nivel tabla; sin DELETE. La ausencia de política UPDATE bloquea ese camino por RLS.
+- `private.project_events`: SELECT, INSERT y DELETE a nivel tabla. RLS incluye política owner-scoped DELETE, por lo que authenticated puede borrar eventos propios de proyecto.
+
+Este último punto amplía el riesgo de integridad del historial de proyecto: aunque los eventos de tareas no se pueden borrar directamente con authenticated, los eventos de proyecto sí pueden borrarse para el propietario. Antes de usar `project_events` como evidencia de auditoría o consentimiento, habrá que reservar sus operaciones de escritura/borrado a funciones controladas y verificar qué funciones legítimas dependen de esos permisos. No se modificó ningún privilegio ni política.
