@@ -313,3 +313,29 @@ Para preservar la API actual y no alterar producción de forma abrupta, la corre
 6. **Pruebas antes de desplegar:** demostrar que REST directo no puede insertar tareas, cambiar autonomía ni falsificar eventos; las RPC legítimas siguen funcionando; el usuario no accede a tareas ajenas; las claves idempotentes no se reutilizan con otro contenido; tareas nuevas quedan deshabilitadas; worker no reclama tareas deshabilitadas; pausa/revocación impiden pasos posteriores.
 
 No se propone aún SQL de migración: primero se deben terminar de cotejar todas las rutas y los privilegios de cada función. Esta secuencia es un diseño de implementación, no una autorización para modificar producción.
+
+
+## Inventario de funciones que escriben tareas/eventos (2026-12-23)
+
+La inspección de definiciones activas encontró estos caminos relevantes:
+
+- `public.ia_personal_create_task(...)`: `SECURITY INVOKER`, EXECUTE para authenticated, inserta en `private.tasks` y `private.task_events`.
+- `public.ia_personal_create_project_task(...)`: `SECURITY INVOKER`, EXECUTE para authenticated, inserta tarea, evento de tarea y evento de proyecto.
+- `public.ia_personal_set_task_status(..., p_expected_status)`: `SECURITY INVOKER`, EXECUTE para authenticated, actualiza tarea e inserta evento de estado.
+- La sobrecarga idempotente `ia_personal_set_task_status(..., p_request_id)` también es `SECURITY INVOKER`; comprueba el evento previo y escribe tarea/evento.
+- `ia_personal_create_task_idempotent(...)` y `ia_personal_create_project_task_idempotent(...)` son `SECURITY DEFINER`, con `search_path = ''`, comprobación de `auth.uid()` y control de clave/payload. Llaman a las funciones base.
+- `ia_personal_worker_claim_task()` y `ia_personal_worker_finish_step(...)` son `SECURITY DEFINER`, con `search_path = ''`, y EXECUTE solo para service_role; el finalizador inserta eventos del worker.
+
+Las funciones públicas de creación/cambio de estado consultadas permiten EXECUTE a authenticated y no a anon. Las dos funciones del worker no permiten EXECUTE a authenticated ni anon.
+
+### Consecuencia para cerrar permisos sin romper la app
+
+No se puede simplemente revocar INSERT/UPDATE de las tablas: las funciones SECURITY INVOKER actuales dependen de esos privilegios y dejarían de funcionar. Tampoco alcanza con cambiar las funciones idempotentes de creación: las rutas de creación simple/proyecto y ambas sobrecargas de cambio de estado necesitan una ruta de escritura compatible.
+
+La implementación futura debe elegir y probar una estrategia completa:
+- convertir las operaciones de escritura de usuario en funciones controladas con privilegios mínimos, verificaciones explícitas de propietario y `auth.uid()`; o
+- encapsular las operaciones existentes en wrappers privilegiados cuidadosamente restringidos, retirar EXECUTE directo a las funciones internas y mantener solo las entradas públicas validadas.
+
+En ambos casos, las funciones privilegiadas deben tener `search_path = ''`, revocar EXECUTE a PUBLIC/anon, comprobar identidad y propietario, validar transiciones y payload, y conservar idempotencia. La API/Edge Function debe seguir llamando a una interfaz estable. El worker debe continuar siendo la única ruta de servidor para sus operaciones y seguir limitado a service_role.
+
+No se aplicaron cambios de permisos ni definiciones. La estrategia exacta se decidirá después de cotejar las rutas de llamada en la API activa y añadir pruebas de regresión.
