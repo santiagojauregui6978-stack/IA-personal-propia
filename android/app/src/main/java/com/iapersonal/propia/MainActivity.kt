@@ -468,7 +468,7 @@ class MainActivity : Activity() {
         val policyAction = RemoteCommandPolicy.actionForAutomaticExecution(type, payload)
         if (policyAction != null && DeviceExecutionPolicyStore(this).allows(policyAction)) {
             status.text = "Orden autorizada por la política local: ${commandDescription(type, payload)}."
-            approveAndExecuteCommand(deviceId, commandId, leaseToken, type, payload)
+            approveAndExecuteCommand(deviceId, commandId, leaseToken, type, payload, policyAction)
             return
         }
 
@@ -511,7 +511,8 @@ class MainActivity : Activity() {
         commandId: String,
         leaseToken: String,
         type: String,
-        payload: JSONObject
+        payload: JSONObject,
+        automaticPolicyAction: String? = null
     ) {
         status.text = "Registrando tu autorización…"
         Thread {
@@ -519,8 +520,14 @@ class MainActivity : Activity() {
                 updateCommandStateBlocking(deviceId, commandId, leaseToken, "approved", null, null)
                 updateCommandStateBlocking(deviceId, commandId, leaseToken, "executing", null, null)
                 runOnUiThread {
-                    val launched = executeRemoteCommand(type, payload)
-                    status.text = if (launched) {
+                    // Volver a comprobar la política justo antes de abrir la app.
+                    // Si se pausó o revocó mientras se validaba la orden, no ejecutar.
+                    val stillAuthorized = automaticPolicyAction == null ||
+                        DeviceExecutionPolicyStore(this).allows(automaticPolicyAction)
+                    val launched = stillAuthorized && executeRemoteCommand(type, payload)
+                    status.text = if (!stillAuthorized) {
+                        "La autorización local se pausó o revocó. La orden no se ejecutó."
+                    } else if (launched) {
                         "Android aceptó la solicitud: ${commandDescription(type, payload)}."
                     } else {
                         "Android no pudo completar la apertura solicitada."
