@@ -708,3 +708,53 @@ F. Solo con todas las pruebas verdes, añadir revocaciones de grants y cambiar d
 - No se implementará ninguna acción externa del worker como parte de esta migración. El worker actual sigue limitado a planificación interna.
 
 **Estado:** diseño documentado, no aplicado. No se modificaron permisos, políticas, funciones, datos, Edge Functions ni cron de producción.
+
+
+## Segunda pasada: privilegios por columna, triggers y clientes (2026-12-23)
+
+### Matriz efectiva de privilegios de authenticated
+
+Se comprobó `has_table_privilege` y `has_column_privilege` para todas las columnas de las siete tablas. Los grants son amplios y se aplican a todas las columnas existentes:
+
+| Tabla | SELECT | INSERT | UPDATE | DELETE |
+|---|---:|---:|---:|---:|
+| `memories` | Sí | Sí | Sí | No |
+| `memory_proposals` | Sí | Sí | Sí | No |
+| `projects` | Sí | Sí | Sí | Sí |
+| `project_memory_entries` | Sí | Sí | Sí | Sí |
+| `project_events` | Sí | Sí | No | Sí |
+| `tasks` | Sí | Sí | Sí | No |
+| `task_events` | Sí | Sí | Sí | No |
+
+La concesión incluye columnas sensibles. En `tasks`, authenticated puede insertar/actualizar `autonomy_enabled`, `next_run_at`, `worker_lock_token`, `worker_lock_until`, `worker_attempts`, `worker_steps` y `last_error`. En `memory_proposals`, puede cambiar directamente `status`, `decided_at` y `verification_status`. En `memories`, puede editar `owner_id`, contenido y `archived_at` sujeto a las políticas RLS actuales. En proyectos y memoria de proyecto puede modificar directamente todos los campos, siempre sujeto al alcance de filas permitido por RLS.
+
+Esto confirma que el futuro cierre no debe limitarse a revocar INSERT/UPDATE de tasks: debe cubrir también las tablas de memoria y proyecto. Para evitar una interrupción, se recomienda migrar por familias funcionales y conservar SELECT mientras las pantallas lo necesiten.
+
+### Triggers y constraints
+
+En las siete tablas se observaron solo dos triggers de usuario:
+- `memories_set_updated_at` en `private.memories` → `private.set_updated_at()`.
+- `tasks_set_updated_at` en `private.tasks` → `private.set_updated_at()`.
+
+Ambos ejecutan una función `SECURITY INVOKER`. No se encontraron triggers de usuario en `memory_proposals`, `projects`, `project_memory_entries`, `project_events` ni `task_events`.
+
+Las claves foráneas compuestas de tareas/proyectos/eventos vinculan `(id, owner_id)`, lo que ayuda a evitar referencias cruzadas entre propietarios. `project_events` también referencia proyectos por `(project_id, owner_id)`; `task_events` referencia tareas por `(task_id, owner_id)`. Las constraints CHECK restringen estados, prioridades, categorías y tipos de memoria/evento, pero no sustituyen las reglas de transición de las RPC ni constituyen consentimiento.
+
+### Revisión de clientes y rutas activas
+
+Se recuperó el código activo de la Edge Function desplegada `ia-personal-api`. Las operaciones de escritura de proyectos, tareas, planes, memorias de proyecto, eventos, verificación/archivo de memoria y decisiones de propuestas se hacen mediante RPC; no se detectó uso de `.from(...)` directo en esa función. Se confirmaron rutas con y sin `request_id`:
+
+- Crear proyecto: wrapper idempotente si hay request_id; función base si no.
+- Crear tarea personal y tarea de proyecto: wrapper idempotente si hay request_id; función base si no.
+- Cambiar estado de tarea, plan, verificación de memoria y registro de eventos: overload con request_id opcional.
+- Agregar memoria de proyecto, archivar memoria y decidir propuesta: función base sin request_id en el endpoint REST.
+- El flujo interno de propuestas usa RPC específicas para memoria global y memoria de proyecto.
+- Las herramientas de chat de proyecto usan wrapper idempotente para crear tareas y overload idempotente para plan/estado.
+
+El archivo `ia-personal-web` es una página HTML servida por Edge Function; el archivo `app.js` del repositorio no mostró llamadas directas a tablas ni RPC. El repositorio contiene Android nativo y no se encontró otro cliente JS/TS evidente en el árbol revisado. Esto no demuestra que no existan clientes externos o builds no versionados: antes de revocar grants debe confirmarse el inventario de consumidores y las llamadas desde la aplicación Android instalada.
+
+### Consecuencia para el plan
+
+La API desplegada ya centraliza sus escrituras en RPC, por lo que se puede migrar el backend sin cambiar el contrato HTTP de las rutas existentes si se conservan los nombres/retornos de la capa API. La siguiente tarea concreta es clasificar las RPC existentes como entradas públicas de usuario o implementación interna, mover las segundas a un esquema no expuesto o retirarles EXECUTE a authenticated solo después de adaptar las llamadas. No se deben revocar permisos de tabla todavía: las funciones actuales son mayormente SECURITY INVOKER y dependen de los grants actuales.
+
+**Estado:** inspección de solo lectura. Sin cambios de esquema, grants, RLS, funciones, datos, Edge Functions ni cron.
