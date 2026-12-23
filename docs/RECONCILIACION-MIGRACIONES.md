@@ -204,3 +204,20 @@ Se comprobó además que el rol `authenticated` tiene privilegio de tabla `UPDAT
 Esto no permite modificar tareas de otro propietario, pero sí significa que una futura RPC de habilitación auditada no sería el único camino de escritura mientras se mantenga el permiso amplio. Antes de exigir activación mediante una operación registrada, habrá que revisar todos los usos legítimos de UPDATE en la aplicación y las RPC `SECURITY INVOKER`; después se podrá restringir el permiso a columnas necesarias y reservar `autonomy_enabled` a una RPC owner-scoped, con evento idempotente y validación de consentimiento. No revocar permisos ahora: hacerlo sin completar el inventario podría romper actualizaciones existentes.
 
 **Resultado:** se añade este punto como requisito de diseño para la migración futura. Solo lectura; no se modificaron ACL, políticas RLS ni funciones.
+
+
+### Rutas de aplicación y consentimiento de autonomía
+
+Se inspeccionó el código activo de la Edge Function `ia-personal-api` (versión 43) y la interfaz activa `ia-personal-web` (versión 37), sin ejecutar solicitudes que alteren datos:
+
+- `POST /tasks` crea tareas mediante `ia_personal_create_task` o su variante idempotente; el cuerpo aceptado contiene título, descripción, prioridad, vencimiento y request_id, no un consentimiento de autonomía.
+- `POST /projects/{id}/tasks` hace lo mismo mediante `ia_personal_create_project_task` o su variante idempotente; tampoco recibe autonomía.
+- La ruta de tarea existente `POST /tasks/{id}/status` solo permite cambiar estado, nota y control de concurrencia; no cambia autonomía.
+- Las herramientas de tareas disponibles al modelo permiten crear tareas y actualizar estados; no existe una herramienta de habilitación de autonomía.
+- La interfaz web muestra creación, pausa, reanudación y finalización de tareas, pero no presenta un control de autonomía ni solicita consentimiento para habilitarla.
+
+Por tanto, hoy no hay un flujo de producto explícito para conceder autonomía por tarea. La actualización directa mediante REST/PostgREST sigue siendo posible para el propietario según el permiso UPDATE y la política RLS descritos arriba, aunque no esté expuesta en la interfaz de IA Personal.
+
+**Requisito para la corrección:** además de cambiar el default para tareas nuevas, no basta con agregar un botón. Debe existir una ruta/RPC autenticada con verificación de propietario, transición explícita false→true, confirmación clara en la interfaz, evento de auditoría idempotente y controles de permisos que impidan saltarse esa ruta. Las operaciones de estado existentes deben seguir funcionando. Antes de restringir UPDATE a nivel de columnas hay que inventariar y probar todas las escrituras actuales de tareas para no romper el producto.
+
+La inspección fue de solo lectura; no se alteraron Edge Functions, interfaz activa, permisos ni datos.
