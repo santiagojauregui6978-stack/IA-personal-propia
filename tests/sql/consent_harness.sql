@@ -73,6 +73,7 @@ DECLARE
   v_owner uuid := auth.uid();
   v_id uuid;
   v_existing private.execution_consents%ROWTYPE;
+  v_existing_audit private.security_audit_events%ROWTYPE;
   v_allowed text[];
 BEGIN
   IF v_owner IS NULL THEN
@@ -118,6 +119,16 @@ BEGIN
        OR v_existing.valid_until <> p_valid_until THEN
       RAISE EXCEPTION 'idempotency_payload_conflict' USING ERRCODE = '23505';
     END IF;
+    SELECT * INTO v_existing_audit
+    FROM private.security_audit_events
+    WHERE owner_id = v_owner AND request_id = p_request_id;
+    IF NOT FOUND OR v_existing_audit.event_type <> 'consent_granted'
+       OR v_existing_audit.consent_id <> v_existing.id
+       OR v_existing_audit.request_fingerprint <> p_request_fingerprint
+       OR v_existing_audit.actor_id <> v_owner
+       OR v_existing_audit.outcome <> 'success' THEN
+      RAISE EXCEPTION 'consent_grant_audit_invariant_broken' USING ERRCODE = '23514';
+    END IF;
     RETURN v_existing.id;
   END IF;
 
@@ -159,8 +170,17 @@ BEGIN
   IF FOUND THEN
     IF v_existing_audit.event_type <> 'consent_revoked'
        OR v_existing_audit.consent_id <> p_consent_id
-       OR v_existing_audit.request_fingerprint <> p_request_fingerprint THEN
+       OR v_existing_audit.request_fingerprint <> p_request_fingerprint
+       OR v_existing_audit.actor_id <> v_owner
+       OR v_existing_audit.outcome <> 'success' THEN
       RAISE EXCEPTION 'idempotency_payload_conflict' USING ERRCODE = '23505';
+    END IF;
+    SELECT * INTO v_consent
+    FROM private.execution_consents
+    WHERE id = p_consent_id AND owner_id = v_owner
+    FOR UPDATE;
+    IF NOT FOUND OR v_consent.status <> 'revoked' OR v_consent.revoked_at IS NULL THEN
+      RAISE EXCEPTION 'consent_revocation_audit_invariant_broken' USING ERRCODE = '23514';
     END IF;
     RETURN true;
   END IF;
