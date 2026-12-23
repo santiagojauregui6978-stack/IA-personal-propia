@@ -366,3 +366,15 @@ Las dos funciones de creación de tareas ya inspeccionadas comprueban `auth.uid(
 El asesor también señaló siete tablas privadas con RLS habilitado y sin políticas, coherentes con el patrón de acceso restringido a service_role observado para tablas de idempotencia, rate limit y dispositivos; y una advertencia separada por la extensión pg_net en public. Además señaló que la protección de contraseñas filtradas está desactivada. Estos hallazgos no se modificaron y quedan fuera de la corrección acotada de tareas.
 
 La verificación del asesor fue de solo lectura; no se aplicó ninguna recomendación ni se alteró configuración de Auth.
+
+
+## Estado de datos y worker en la comprobación (2026-12-23)
+
+Consulta agregada de solo lectura:
+- `private.tasks`: 0 filas.
+- `private.task_events`: 0 filas.
+- `private.projects`: 2 filas.
+- El default actual de `autonomy_enabled` es `true`.
+- El cron `ia-personal-worker` está registrado cada 15 minutos, pero `active = false`.
+
+Esto reduce el riesgo de transición de datos para el cambio futuro: al momento de la consulta no hay tareas ni eventos existentes que deban conservar su configuración de autonomía. La migración aún debe cambiar el default a `false` y cerrar las rutas de escritura directa antes de habilitar cualquier worker. La ausencia actual de filas no sustituye las pruebas ni autoriza activar el cron.
