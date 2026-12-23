@@ -51,15 +51,4 @@ jobs:
           profile: pixel_6
           working-directory: android
           emulator-boot-timeout: 300
-          script: |
-            set +e
-            gradle -p "$GITHUB_WORKSPACE/android" --no-daemon :app:connectedDebugAndroidTest
-            test_status=$?
-            if [ "$test_status" -ne 0 ]; then
-              echo "::group::Android emulator logcat after instrumentation failure"
-              mkdir -p app/build/reports/androidTests/connected/debug
-              adb logcat -d -v threadtime > app/build/reports/androidTests/connected/debug/logcat.txt
-              tail -n 500 app/build/reports/androidTests/connected/debug/logcat.txt
-              echo "::endgroup::"
-            fi
-            exit "$test_status"
+          script: gradle -p "$GITHUB_WORKSPACE/android" --no-daemon :app:connectedDebugAndroidTest
