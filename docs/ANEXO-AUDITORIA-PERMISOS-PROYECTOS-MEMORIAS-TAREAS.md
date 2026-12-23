@@ -547,3 +547,54 @@ Como alternativa adicional, el desarrollador puede ejecutar el mismo conjunto en
 ### 17.5 Estado
 
 La estrategia de pruebas está documentada, no implementada. No se añadió workflow, script, fixture ni migración; no se ejecutó PostgreSQL local ni GitHub Actions en esta etapa; no se ejecutaron llamadas de escritura a Supabase, no se crearon ramas/proyectos/servicios y no se generaron cargos. El siguiente paso técnico seguro es preparar un test harness aislado y revisar su SQL/fixtures antes de conectarlo a CI. La verificación con JWT real queda explícitamente fuera del alcance del harness simulado.
+
+
+## 18. Contrato de separación entre consentimiento de tareas y del dispositivo
+
+Fecha: 2026-12-23. Contrato de integración derivado de la revisión del arnés aislado del PR #13. Es una especificación de autorización; no implica que el worker ni la recepción Android en segundo plano estén habilitados.
+
+### 18.1 Identidad exacta del recurso
+
+- Scope `task_autonomy`: `resource_id` debe ser el UUID de una tarea concreta, propiedad del usuario que concede el consentimiento. No representa todos los proyectos ni todas las tareas.
+- Scope `device_remote_execution`: `resource_id` debe ser el UUID de un dispositivo emparejado concreto, propiedad del mismo usuario. No representa todos sus dispositivos ni una sesión genérica.
+- En ambos casos, la acción debe pertenecer a la allowlist del scope correspondiente. No se admiten comodines ni permisos heredados entre recursos.
+
+### 18.2 Regla de intersección de permisos
+
+La autorización efectiva exige que todas las capas aplicables permitan la misma acción:
+
+1. **Identidad y propiedad:** usuario autenticado, recurso existente y perteneciente al propietario; dispositivo emparejado activo cuando corresponda.
+2. **Consentimiento remoto del servidor:** scope, resource_id y acción exactos, consentimiento activo y dentro de vigencia; orden válida, firmada, no repetida y con lease vigente.
+3. **Política local Android:** para una acción en el teléfono, la política cifrada protegida por Android Keystore debe permitir esa acción en ese dispositivo en el momento de ejecución.
+4. **Comprobación final:** volver a validar las condiciones sensibles inmediatamente antes del efecto; una pausa o revocación local debe bloquear la ejecución aunque el servidor todavía conserve un consentimiento activo.
+
+El servidor nunca puede ampliar la allowlist local. La política local no concede por sí sola permiso para que el worker ejecute tareas. La autorización efectiva es la intersección de las capas, nunca la unión.
+
+### 18.3 Prohibición de autorización cruzada
+
+- Un consentimiento `task_autonomy` no autoriza `open_whatsapp`, `open_chrome`, `open_camera` ni `show_alarms`.
+- Un consentimiento `device_remote_execution` no autoriza `plan_task` ni `update_task_status`.
+- Un consentimiento de un dispositivo no habilita otro dispositivo del mismo propietario.
+- Una acción incluida en el consentimiento no habilita otras acciones del mismo scope.
+- `autonomy_enabled`, una orden encolada o un evento narrativo no sustituyen el consentimiento explícito.
+
+### 18.4 Revocación y carreras
+
+- La revocación del consentimiento de tarea debe impedir nuevos claims y pasos posteriores de esa tarea; el worker debe verificar el permiso tanto al reclamar como antes de cada paso con efecto.
+- La revocación del consentimiento del dispositivo debe impedir que el servidor emita o mantenga autorizable una orden nueva para ese dispositivo. Android debe volver a comprobar su política local justo antes de ejecutar.
+- La pausa o revocación local Android bloquea de inmediato la ejecución local, aunque el servidor no haya recibido todavía la actualización.
+- Los estados deben distinguir orden encolada, recibida, bloqueada, iniciada y completada. No inferir finalización por el mero hecho de abrir una aplicación.
+- La resolución de una carrera entre revocación y ejecución debe ser conservadora: si no puede demostrarse que el permiso seguía vigente en la comprobación final, no iniciar el efecto.
+
+### 18.5 Cobertura añadida al arnés aislado
+
+El PR #13 incorpora casos sintéticos para comprobar:
+- El consentimiento de tarea no satisface una consulta de consentimiento de dispositivo.
+- El consentimiento de dispositivo no satisface una consulta de autonomía de tarea.
+- El consentimiento de dispositivo solo autoriza el UUID de dispositivo exacto.
+- Una acción ausente de la lista concedida se rechaza.
+- Se corrigió además el uso de una variable de `psql` dentro de un bloque `DO`: el valor se transfiere antes a una variable de sesión y el bloque PL/pgSQL lo lee mediante `current_setting`.
+
+Estas comprobaciones son revisión estática del archivo SQL hasta que el arnés se ejecute en PostgreSQL efímero. No prueban todavía JWT/Auth/RLS reales, el worker desplegado ni la integración Android.
+
+**Estado:** contrato documentado y pruebas sintéticas añadidas al PR #13. No se creó ni modificó ninguna tabla, RPC, migración, política, grant, Edge Function, worker, cron, APK, emparejamiento o dato de producción. No se inició GitHub Actions ni se generó gasto.
