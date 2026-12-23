@@ -400,3 +400,100 @@ Se recuperaron las dos sobrecargas activas de `ia_personal_log_project_event`:
 
 No se ejecutaron llamadas de escritura ni se modificaron funciones, grants o datos.
 
+
+
+## 16. Diseño propuesto: consentimiento explícito y auditoría de seguridad (no implementado)
+
+Fecha: 2026-12-23. Esta sección propone una futura estructura; no es una migración ni una descripción del estado ya desplegado. Se contrastó con el catálogo activo de Supabase, las migraciones registradas y las migraciones Android versionadas.
+
+### 16.1 Estado existente confirmado
+
+- El esquema `private` existe y contiene las tablas de workspace, tareas, memorias, conversaciones y canal Android.
+- No se encontraron tablas existentes con nombres o función identificable de consentimientos/autorizaciones o auditoría de seguridad, ni RPCs públicas con nombres de consentimiento/auditoría.
+- Las tablas `private.paired_devices`, `private.device_commands`, `private.device_pairing_sessions`, `private.device_request_nonces` y `private.device_enroll_rate_limits` tienen privilegios de tabla reservados a `service_role`; authenticated no tiene acceso directo a ellas.
+- El esquema `private` concede actualmente USAGE a authenticated. Esto no concede por sí mismo acceso a tablas: los permisos efectivos se controlan por tabla y función.
+- El canal de comandos Android ya aplica una separación útil: las funciones administrativas/cola se ejecutan solo desde Edge Functions con `service_role`; el servidor verifica dispositivo, firma, nonce, lease y transiciones. La política local Android del PR #10/#11 es una capa distinta y debe seguir siendo autoridad para permitir la ejecución en el teléfono.
+- El historial de migraciones activo incluye la preparación del worker autónomo, pero no hay estructura específica de consentimiento por tarea. El cron/worker continúa sujeto a las observaciones anteriores; esta propuesta no lo habilita.
+
+### 16.2 Separación de responsabilidades
+
+Se recomienda no reutilizar `project_events` ni `task_events` como registro de consentimiento o evidencia de seguridad. Mantener tres capas distintas:
+
+1. **Historial funcional:** notas y eventos ordinarios del proyecto/tarea, útiles para la interfaz pero no probatorios.
+2. **Consentimiento vigente:** estado estructurado de la autorización, con alcance exacto, recurso, acciones permitidas, versión de política, vigencia y revocación.
+3. **Auditoría de seguridad:** eventos estructurados de concesión, revocación, rechazo, expiración, ejecución y resultado. Se escriben en la misma transacción que el cambio protegido y no se ofrecen operaciones directas de edición/borrado al cliente.
+
+La auditoría debe describirse como append-only frente a los roles de aplicación, no como inmutable frente a propietarios de base de datos o administradores privilegiados. Para evidencia más fuerte en el futuro se podría exportar periódicamente un digest firmado a un destino externo independiente; no forma parte de esta etapa.
+
+### 16.3 Tablas propuestas
+
+**A. `private.execution_consents` — una fila por concesión/versionado de autorización**
+
+Campos propuestos:
+- `id uuid primary key`.
+- `owner_id uuid not null references auth.users(id)`, asignado siempre desde `auth.uid()` en la RPC, nunca aceptado como identidad confiable desde el cliente.
+- `scope_type text not null`, inicialmente allowlist cerrada: `task_autonomy` y `device_remote_execution`; no usar un permiso global ambiguo.
+- `resource_id uuid not null`, referido al ID de tarea o dispositivo según el scope. Validar existencia y propietario contra la tabla correspondiente.
+- `allowed_actions text[] not null`, conjunto no vacío y validado contra allowlist distinta para cada scope. No aceptar comodines, SQL, nombres de paquetes arbitrarios ni acciones libres.
+- `policy_version text not null`, versión explícita de las reglas aceptadas.
+- `status text not null`, valores limitados a `active`, `revoked`, `expired`.
+- `granted_at timestamptz not null`, `expires_at timestamptz`, `revoked_at timestamptz`.
+- `request_id uuid not null` para idempotencia, `created_at timestamptz not null`.
+- Restricciones: coherencia status/revoked_at; expiración posterior a concesión; longitud/tamaño de allowed_actions limitado; índices por (owner_id, scope_type, resource_id, status) y expiración.
+- Índice único parcial para impedir más de una concesión activa por owner/scope/recurso. Una nueva concesión crea una nueva versión; no sobrescribe la historia de la anterior.
+
+**B. `private.security_audit_events` — registro de sucesos protegidos**
+
+Campos propuestos:
+- `id uuid primary key`, `owner_id uuid not null`, `consent_id uuid null`, `actor_type text not null` (`owner`, `service`, `device`, `worker`), `actor_id uuid null`.
+- `event_type text not null`: allowlist inicial `consent_granted`, `consent_revoked`, `consent_expired`, `action_authorized`, `action_denied`, `action_started`, `action_completed`, `action_failed`, `device_policy_blocked`.
+- `resource_type text not null`, `resource_id uuid not null`, `policy_version text`, `action_name text`, `outcome text not null`, `reason_code text`, `idempotency_key uuid`, `occurred_at timestamptz not null`, `details jsonb not null default '{}'`.
+- Validar tamaño y forma de details; no guardar tokens, firmas, secretos, contenido privado de mensajes ni payloads completos de comandos. Solo metadatos mínimos y códigos de resultado.
+- Índices por (owner_id, occurred_at desc), (resource_type, resource_id, occurred_at desc) y clave idempotente cuando corresponda.
+- Sin UPDATE/DELETE para authenticated, anon ni roles de aplicación ordinarios. Escritura solo por RPCs privilegiadas acotadas/service_role. Lectura del propietario mediante RPC owner-scoped que devuelve campos filtrados; no conceder SELECT directo a authenticated por defecto.
+
+### 16.4 RPCs controladas propuestas
+
+1. `ia_personal_grant_execution_consent(...)`: SECURITY DEFINER solo si es necesario para escribir tablas sin grants directos; `search_path = ''`, objetos cualificados, EXECUTE revocado a PUBLIC/anon, identidad desde `auth.uid()`, validación de propietario/recurso/scope/acciones/versión/expiración y request_id idempotente. Inserta concesión y evento `consent_granted` en una sola transacción.
+2. `ia_personal_revoke_execution_consent(consent_id, request_id)`: bloquea la concesión, verifica propietario y estado, marca revocada una sola vez y agrega `consent_revoked` en la misma transacción. Debe cancelar o invalidar trabajo pendiente relacionado donde corresponda; no basta con cambiar una bandera.
+3. `ia_personal_list_execution_consents(...)` y `ia_personal_list_security_audit(...)`: lectura owner-scoped, paginada y con campos mínimos. No revelar recursos de otro propietario.
+4. Para el worker: validación de consentimiento vigente dentro del mismo flujo privilegiado que reclama cada tarea y justo antes de cada paso con efecto. No confiar en un booleano `autonomy_enabled` editable por el cliente como consentimiento. El consentimiento debe estar activo, no vencido, corresponder a esa tarea y cubrir la acción concreta. Revocar debe impedir nuevos claims y hacer que el siguiente chequeo de paso rechace la ejecución.
+5. Para Android: el backend puede registrar autorización de cuenta/dispositivo y auditar órdenes, pero nunca emitir una autorización que amplíe la política local. La app Android comprueba localmente la política cifrada en Keystore, acción por acción y justo antes de ejecutar. Una política local pausada/revocada bloquea aunque el servidor diga que el comando está permitido. La revocación de emparejamiento del dispositivo sigue siendo independiente y conserva su flujo actual.
+
+### 16.5 Reglas de seguridad y límites
+
+- Consentimiento separado por finalidad: permitir control remoto del teléfono no concede autonomía del worker; autorizar una tarea no concede acceso al dispositivo.
+- Acciones permitidas explícitas, versionadas y limitadas; no aceptar `*`, comodines o permisos implícitos.
+- Por defecto sin consentimiento y sin ejecución autónoma. No inferir consentimiento del uso de la app, de un evento narrativo ni de `autonomy_enabled=true`.
+- Toda concesión/revocación y todo resultado de ejecución protegido debe tener request_id/idempotencia y evento correlacionado.
+- Las operaciones de concesión y revocación deben ser atómicas con su evento; las acciones externas deben registrar por separado autorización, inicio y resultado para no afirmar que se completó cuando solo se encoló o inició.
+- RLS/ACL: tablas sin grants a anon/authenticated; no depender solo de RLS. Si se habilita RLS, políticas explícitas y coherentes con el acceso exclusivo por funciones privilegiadas. Funciones SECURITY DEFINER mínimas, sin SQL dinámico innecesario, con validación de owner y EXECUTE restringido.
+- No guardar secretos, tokens de sesión, claves privadas, datos sensibles ni contenido de conversaciones en details.
+- El propietario de la base de datos/administrador conserva capacidad técnica de alterar datos; por eso no prometer inmutabilidad absoluta.
+- No introducir una dependencia de un proyecto Supabase adicional ni una rama con coste sin aprobación explícita. El entorno aislado debe resolverse primero con una alternativa sin coste o con autorización de coste antes de crear una rama/proyecto.
+
+### 16.6 Matriz de pruebas obligatoria antes de migrar
+
+- Dos usuarios reales con JWT: propietario válido y usuario ajeno; comprobar lectura/escritura cruzada denegada.
+- Concesión: scope válido, recurso propio, allowlist válida, policy_version conocida, expiración válida; rechazar scope/acción desconocidos, comodines, resource_id ajeno y payload sobredimensionado.
+- Idempotencia: misma request_id y mismo payload devuelve mismo resultado; mismo request_id con payload distinto falla.
+- Revocación: solo propietario, idempotente, evento único; bloquea claim nuevo y siguiente paso del worker.
+- Auditoría: authenticated/anon no pueden insertar, actualizar ni borrar directamente; solo RPC autorizada puede escribir; el propietario solo consulta su historial filtrado.
+- Atomicidad: si falla el evento, no queda concedido/revocado el consentimiento; si falla el cambio de estado, no queda un evento que afirme éxito.
+- Carrera: revocación concurrente con claim/ejecución; no se inicia un nuevo paso tras revocación confirmada.
+- Android: política local desactivada, pausada, revocada, corrupta o sin acción seleccionada siempre bloquea; servidor no puede ampliar allowlist local.
+- Worker: `autonomy_enabled` sin consentimiento vigente no ejecuta; consentimiento vigente sin flag/tarea elegible tampoco ejecuta; validar consentimiento en claim y antes de cada efecto.
+- Regresión: pairing ECDSA, nonce/replay protection, lease, cola de comandos y estados actuales no se rompen.
+
+### 16.7 Secuencia de implementación recomendada
+
+1. Resolver un entorno aislado de pruebas sin coste adicional o conseguir aprobación explícita antes de generar coste.
+2. Cerrar inventario de rutas/consumidores actuales y contratos JWT.
+3. Preparar migración nueva y separada, primero para las tablas y constraints, sin tocar tablas existentes.
+4. Implementar RPCs de grant/revoke/list con tests SQL y JWT real; revisar SECURITY DEFINER y privilegios efectivos.
+5. Conectar primero consentimiento explícito por tarea y mantener worker/cron apagados hasta completar pruebas.
+6. Integrar auditoría del canal Android sin cambiar el protocolo de pairing ni la verificación ECDSA; probar política local en Android antes de permitir autoejecución.
+7. Reducir grants de columnas sensibles solo después de migrar y probar cada cliente.
+8. Desplegar por etapas con rollback definido y verificación posterior.
+
+**Estado:** propuesta documental solamente. No se ejecutó DDL/DML, no se creó migración, tabla, función ni política; no se modificaron grants/RLS, worker, cron, Edge Functions, APK, pairing o datos de producción. No se creó rama/proyecto Supabase ni se generó coste.
