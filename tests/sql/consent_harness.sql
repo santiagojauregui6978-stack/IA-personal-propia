@@ -318,7 +318,7 @@ BEGIN
     IF SQLERRM <> 'injected_audit_insert_failure' THEN RAISE; END IF;
   END;
 END;
-$;
+$$;
 SELECT set_config('test.fail_audit_insert', 'off', false);
 DO $$
 BEGIN
@@ -431,7 +431,7 @@ SELECT public.grant_execution_consent(
 -- If the consent update fails after audit insertion, both changes must roll back.
 SELECT set_config('test.device_consent_a', :'device_consent_a', false);
 SELECT set_config('test.fail_consent_update', 'on', false);
-DO $
+DO $$
 BEGIN
   BEGIN
     PERFORM public.revoke_execution_consent(
@@ -444,9 +444,9 @@ BEGIN
     IF SQLERRM <> 'injected_consent_update_failure' THEN RAISE; END IF;
   END;
 END;
-$;
+$$;
 SELECT set_config('test.fail_consent_update', 'off', false);
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM private.execution_consents
