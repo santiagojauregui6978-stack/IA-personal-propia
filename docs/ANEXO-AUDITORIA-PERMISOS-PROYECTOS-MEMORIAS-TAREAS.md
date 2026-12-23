@@ -247,3 +247,32 @@ Se recuperó el código activo de producción desde Supabase y se comparó con l
 **Conclusión actualizada:** para las operaciones de proyectos, memorias, tareas y eventos, el código web/API versionado y el desplegado muestran el mismo patrón de acceso mediado por RPC. La diferencia de clima debe mantenerse registrada como deriva de despliegue independiente. Este cotejo no valida clientes externos ni la versión instalada del APK Android.
 
 Consulta de producción estrictamente de lectura: no se invocaron rutas mutantes, no se desplegaron funciones y no se modificaron datos, permisos ni configuración.
+### 12. Inventario del árbol completo y prototipo estático (2026-12-23)
+
+Se consultó el árbol Git recursivo completo de `main` (72 entradas, sin truncamiento) y los árboles de las ramas de interfaz, continuidad de memoria, integración Android, arquitectura de ejecución y FCM.
+
+**Cliente web principal y prototipo.**
+- El README identifica expresamente `https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-personal-web` como la PWA privada definitiva, y aclara que la versión GitHub Pages es un primer prototipo estático, no la aplicación privada definitiva.
+- La PWA privada activa es `ia-personal-web` v37. La fuente se encuentra en `supabase/functions/ia-personal-web/index.ts`; entrega el shell HTML/JS y utiliza `ia-personal-api` para proyectos, tareas, memorias, propuestas y conversaciones.
+- El archivo raíz `index.html` también contiene llamadas a las mismas rutas API (proyectos, contexto, memoria de proyecto, verificación, tareas, archivo de memorias y decisiones de propuestas). No contiene `supabase.from(...)`, URL literal `/rest/v1`, ni solicitudes HTTP DELETE. El README lo clasifica como prototipo estático; no se considera evidencia de que sea el cliente definitivo en uso, pero se conserva en la matriz como cliente versionado que podría seguir siendo accesible.
+- `app.js` raíz no contiene llamadas a proyectos, memorias, eventos, tareas ni Supabase. `service-worker.js` y `sw.js` solo limpian cachés del navegador; sus llamadas `caches.delete(...)` no son borrados de datos remotos.
+- En la PWA privada, el `.from(` localizado corresponde a `Array.from(...)`, no a `supabase.from(...)`. Las llamadas `.delete()` localizadas afectan IndexedDB y Cache Storage, no las tablas privadas. No se encontró método HTTP DELETE en las operaciones de datos.
+
+**Cobertura de ramas.**
+- Se inspeccionaron los árboles completos de `main`, `feat/interfaz-espacio-trabajo`, `feat/interfaz-espacio-trabajo-segura`, `ui/chat-principal-menu-compacto`, `feat/integracion-app-android`, `android-companion-foundation`, `android-unattended-architecture`, `android-local-policy-foundation`, `android-policy-command-gate`, `android-fcm-receiver-design`, `feat/continuidad-memoria-por-proyecto`, `fix/aislamiento-contexto-memorias`, `docs/arquitectura-alcances-memoria` y `docs/auditoria-historial-migraciones`.
+- Las ramas de interfaz conservan la PWA y la API como archivos principales; no apareció un segundo cliente JavaScript/TypeScript con acceso directo a las tablas auditadas.
+- Las ramas Android que contienen `MainActivity.kt` usan el protocolo de dispositivo firmado. No aparecen referencias a `projects`, `project_memory_entries`, `project_events` ni acceso REST a esas tablas.
+- En `main` no está versionado el proyecto Android; el cliente complementario existe en ramas/PRs abiertos. No se puede deducir qué APK está instalado en el teléfono.
+
+**Matriz de compatibilidad provisional tras inventario.**
+| Cliente | Operaciones auditadas | Acceso observado | Dependencia de DML directo |
+|---|---|---|---|
+| PWA privada desplegada v37 | proyectos, memorias, propuestas, tareas, eventos indirectos | HTTP autenticado a `ia-personal-api` | No observada |
+| `ia-personal-api` desplegada v43 | escrituras de las familias auditadas | RPC PostgreSQL | No observada en el código de la función |
+| `index.html` raíz / prototipo estático | rutas API equivalentes | HTTP autenticado a `ia-personal-api` | No observada; uso real no confirmado |
+| Android complementario en ramas | emparejamiento y órdenes de dispositivo | HTTP firmado a `ia-device-auth` y endpoints relacionados | No aplica a las tablas auditadas |
+| APK instalado / integraciones externas | no inspeccionables desde el repositorio | desconocido | No se puede descartar |
+
+**Decisión de seguridad:** el inventario de clientes versionados ya no muestra una dependencia conocida de DML directo en las tablas de proyectos, memorias, tareas o eventos. Esto no es todavía autorización para revocar grants: se mantienen como bloqueos la verificación del APK instalado y de clientes externos, más las pruebas de regresión con JWT real en un entorno aislado. La futura migración debe seguir preservando las rutas HTTP y RPC actuales y cerrar el acceso directo de forma compatible.
+
+Solo se leyeron árboles y archivos del repositorio. No se llamó a endpoints mutantes, no se modificó Supabase, no se cambió ningún permiso, no se creó ni ejecutó SQL y no se desplegó ni instaló una aplicación.
