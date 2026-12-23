@@ -463,11 +463,19 @@ class MainActivity : Activity() {
             return
         }
 
-        // La autorización local es la única que puede habilitar el camino automático.
-        // Si no está activa o la acción no está seleccionada, se conserva la confirmación manual.
+        // El servidor debe indicar explícitamente que esta orden no requiere
+        // confirmación individual; si el campo falta, se conserva el flujo manual.
+        // La política local Keystore sigue siendo una segunda condición obligatoria.
         val policyAction = RemoteCommandPolicy.actionForAutomaticExecution(type, payload)
-        if (policyAction != null && DeviceExecutionPolicyStore(this).allows(policyAction)) {
-            status.text = "Orden autorizada por la política local: ${commandDescription(type, payload)}."
+        val requiresServerConfirmation = command.optBoolean("requires_confirmation", true)
+        val localPolicyAllows = policyAction != null &&
+            DeviceExecutionPolicyStore(this).allows(policyAction)
+        if (RemoteCommandPolicy.canExecuteAutomatically(
+                requiresServerConfirmation,
+                policyAction,
+                localPolicyAllows
+            )) {
+            status.text = "Orden autorizada por servidor y política local: ${commandDescription(type, payload)}."
             approveAndExecuteCommand(deviceId, commandId, leaseToken, type, payload, policyAction)
             return
         }
