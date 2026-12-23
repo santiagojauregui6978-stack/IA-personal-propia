@@ -235,3 +235,40 @@ Se consultaron los registros de `supabase_migrations.schema_migrations` que cont
 Los tres primeros registros no tienen archivos SQL locales con esos nombres canónicos en `main`. El archivo local `20261217165000_add_idempotent_create_requests.sql` contiene el wrapper idempotente que llama a la función de creación, pero no incluye la definición base de `ia_personal_create_task`. El archivo local de planificación de proyectos crea `ia_personal_create_project_task`, también omitiendo autonomía. Por ello la divergencia afecta al origen y seguridad de las funciones base, no solamente a la configuración del worker.
 
 **Implicación:** no preparar todavía una migración funcional ni una revocación de permisos basándose únicamente en los archivos locales disponibles. Primero debe recuperarse y cotejarse el SQL histórico remoto completo, incluyendo grants, cambios SECURITY INVOKER/DEFINER, políticas RLS y dependencias. No reejecutar esos registros históricos; cualquier corrección futura debe ser una migración nueva y compatible con el estado remoto actual.
+
+
+## Revisión detallada del SQL histórico y de la integridad de eventos de tareas (2026-12-23)
+
+Se recuperaron directamente de `supabase_migrations.schema_migrations` los arreglos completos `statements` de los registros remotos `20261216212124`, `20261216212246` y `20261216212412`. Esto permite documentar el contenido aplicado sin reconstruirlo por nombres ni volver a ejecutarlo.
+
+### Cambios históricos confirmados
+
+- `20261216212124 add_personal_task_and_memory_workflows` creó `ia_personal_list_tasks()`, `ia_personal_create_task(...)` e `ia_personal_set_task_status(...)` como `SECURITY DEFINER`, con `search_path = ''`, comprobación de `auth.uid()` y filtros por propietario. También revocó EXECUTE a `public` y `anon`, y concedió EXECUTE a `authenticated`.
+- `20261216212246 harden_personal_rpc_security` cambió esas tres funciones de tareas a `SECURITY INVOKER`. En el mismo cambio concedió `USAGE` sobre el esquema `private` y `SELECT, INSERT, UPDATE` sobre `private.tasks` y `private.task_events` (además de tablas de conversación y memoria) a `authenticated`. Las funciones conservan `search_path = ''`.
+- `20261216212412 prepare_autonomous_worker_queue` agregó `autonomy_enabled NOT NULL DEFAULT true`, los campos de cola/lease/reintentos y el índice parcial del worker; definió las RPC del worker como `SECURITY DEFINER` con `search_path = ''` y limitó EXECUTE a `service_role`.
+
+### Estado actual de funciones de tareas
+
+La inspección actual confirma que `ia_personal_create_task`, `ia_personal_list_tasks`, `ia_personal_set_task_status` y `ia_personal_create_project_task` son `SECURITY INVOKER`, con `search_path = ''`; las variantes idempotentes de creación son `SECURITY DEFINER`, también con `search_path = ''`, verifican `auth.uid()` y vinculan la solicitud al propietario. EXECUTE está concedido a `authenticated` y no a `anon` para las funciones consultadas. Las funciones actuales de cambio de estado validan propietario y estado esperado, y la variante idempotente comprueba la clave de solicitud antes de registrar el evento.
+
+### Hallazgo adicional: los eventos de tareas no son un registro inmutable
+
+La tabla `private.task_events` tiene RLS habilitado, pero el estado actual requiere distinguir privilegios de tabla y políticas por operación:
+
+- `authenticated` conserva privilegios de tabla `SELECT, INSERT, UPDATE` por la concesión histórica.
+- Hay políticas RLS owner-scoped para SELECT, INSERT y DELETE; no se encontró una política UPDATE para `task_events`. Por tanto, el UPDATE directo queda bloqueado por RLS pese al privilegio de tabla.
+- La política `task_events_owner_delete` sí permite borrar eventos propios.
+- La política de INSERT solo comprueba que `owner_id = auth.uid()`; no restringe `event_type` ni obliga a que el evento corresponda a una transición realizada por una RPC. Un cliente autenticado puede, por tanto, insertar eventos propios con tipos/notas arbitrarios y borrar eventos propios existentes.
+- La tabla tiene índices de consulta e idempotencia y claves foráneas compuestas que vinculan evento, tarea y propietario; estas restricciones no hacen inmutable el historial.
+
+**Conclusión:** `task_events` no puede considerarse evidencia de consentimiento ni auditoría inviolable en su estado actual. Antes de usarla para probar una habilitación explícita de autonomía, una futura migración debe revisar y restringir INSERT/DELETE directos, reservar la escritura de eventos a RPCs controladas, y probar las rutas existentes que registran creación y cambios de estado. No se debe retirar permisos sin completar esa compatibilidad.
+
+### Tratamiento recomendado, no aplicado
+
+1. Mantener el worker y el cron sin activar.
+2. Preparar una migración nueva (no reejecutar los tres registros históricos) que establezca `autonomy_enabled DEFAULT false` para tareas futuras, sin cambiar masivamente tareas existentes.
+3. Diseñar una RPC de consentimiento explícito, owner-scoped e idempotente, que registre la decisión en un mecanismo de auditoría protegido.
+4. Revisar todos los usos de escritura de `tasks` y `task_events` antes de estrechar privilegios; conservar las operaciones de creación, pausa, reanudación y finalización.
+5. Añadir pruebas que demuestren que el usuario no puede activar autonomía por REST directo, falsificar/borrar eventos de consentimiento, ni afectar tareas de otro propietario; verificar que el worker no reclama tareas deshabilitadas.
+
+**Alcance:** inspección de solo lectura. No se modificaron tablas, funciones, permisos, políticas, tareas, cron ni Edge Functions de Supabase.
