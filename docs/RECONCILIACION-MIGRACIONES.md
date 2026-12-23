@@ -378,3 +378,64 @@ Consulta agregada de solo lectura:
 - El cron `ia-personal-worker` está registrado cada 15 minutos, pero `active = false`.
 
 Esto reduce el riesgo de transición de datos para el cambio futuro: al momento de la consulta no hay tareas ni eventos existentes que deban conservar su configuración de autonomía. La migración aún debe cambiar el default a `false` y cerrar las rutas de escritura directa antes de habilitar cualquier worker. La ausencia actual de filas no sustituye las pruebas ni autoriza activar el cron.
+
+
+## Decisión técnica preliminar para cerrar las escrituras de tareas (2026-12-23)
+
+Se recuperaron las definiciones completas de las funciones activas de creación, cambio de estado e idempotencia desde PostgreSQL. Esto permite elegir una estrategia compatible con las rutas existentes, sin reconstruir las funciones a partir de nombres de migración.
+
+### Estrategia preferida para una migración futura
+
+La opción más compatible es convertir las cuatro funciones base de escritura de usuario en puntos de entrada controlados `SECURITY DEFINER`, conservando sus firmas y resultados actuales:
+
+- `ia_personal_create_task(...)`
+- `ia_personal_create_project_task(...)`
+- ambas sobrecargas de `ia_personal_set_task_status(...)`
+
+Las definiciones inspeccionadas ya validan `auth.uid()`, verifican el propietario de la tarea/proyecto, validan título, prioridad y estados, y limitan las actualizaciones a las columnas operativas previstas. La migración deberá mantener esas comprobaciones y agregar/confirmar explícitamente en cada función privilegiada:
+
+1. `SET search_path = ''`.
+2. Rechazo de `auth.uid() IS NULL`.
+3. Comprobación explícita de propietario antes de leer o modificar una fila.
+4. Validación estricta de argumentos y transiciones.
+5. Uso de nombres de esquema calificados en todas las referencias.
+6. EXECUTE concedido únicamente a los roles que realmente usan la API; revocar explícitamente de PUBLIC y anon.
+7. Revisión de propietario de función y de cualquier dependencia invocada.
+
+Las dos funciones idempotentes existentes ya son `SECURITY DEFINER`, comprueban `auth.uid()`, fijan `search_path` vacío y validan que una clave no se reutilice con otro payload. Llaman a las funciones base. En PostgreSQL, una función invocada dentro de una función SECURITY DEFINER que es SECURITY INVOKER se ejecuta con el contexto de privilegios vigente del invocador; por ello, al entrar por el wrapper privilegiado, las escrituras internas pueden operar con los privilegios del propietario de la función. Esto debe quedar cubierto por pruebas en un entorno de staging, no darse por demostrado solo por inspección.
+
+Con las cuatro funciones base funcionando como entradas privilegiadas y validadas, se podrá retirar a authenticated INSERT/UPDATE directos sobre `private.tasks` e INSERT directo sobre `private.task_events`, manteniendo SELECT y los permisos estrictamente necesarios para otras rutas. El worker seguirá usando sus RPC service_role existentes; no se ampliará su acceso.
+
+### Compatibilidad que debe preservarse
+
+La Edge Function activa mantiene rutas que llaman tanto a funciones idempotentes como a las funciones base cuando no reciben `request_id`. Por eso no se debe revocar EXECUTE de las funciones base ni cambiar sus firmas en esta etapa. La conversión propuesta conserva ambos caminos y permite endurecer permisos de tabla sin forzar una actualización simultánea de todos los clientes.
+
+La función de creación dentro de un proyecto también inserta en `private.project_events`; cualquier cambio de privilegios debe contemplar esa escritura y las demás dependencias reales. No se deben revocar permisos de tablas completas de forma genérica.
+
+### Consentimiento de autonomía: separación de la operación normal
+
+No se habilitará autonomía al crear una tarea. La migración futura debe establecer `autonomy_enabled DEFAULT false` y bloquear su modificación por los caminos ordinarios de creación/estado.
+
+Se prefiere una tabla privada dedicada para el consentimiento, vinculada a tarea y propietario, con versión de política, decisión, fecha, revocación y clave idempotente. Solo una RPC específica podrá conceder o revocar; no se aceptará un evento libre de `task_events` como prueba de consentimiento. La reclamación del worker deberá comprobar que la tarea sigue habilitada y que no existe revocación antes de cada paso, además del lease actual.
+
+### Pruebas obligatorias antes de producción
+
+En un proyecto de staging aislado se deben ejecutar pruebas con roles/JWT separados:
+
+- Las cuatro funciones base y los wrappers idempotentes siguen funcionando para el propietario autenticado.
+- La creación simple y la creación dentro de proyecto siguen produciendo los eventos esperados.
+- Los dos caminos de cambio de estado, con y sin `request_id`, conservan sus resultados y controles de concurrencia.
+- authenticated no puede insertar/actualizar directamente `tasks`, ni insertar eventos arbitrarios en `task_events`.
+- anon no puede ejecutar las RPC de escritura.
+- Un propietario no puede leer, alterar, habilitar ni revocar tareas de otro propietario.
+- Las claves idempotentes no admiten payload distinto.
+- Las tareas nuevas nacen con autonomía desactivada.
+- El consentimiento es explícito, idempotente, revocable y no puede falsificarse mediante INSERT directo.
+- El worker no reclama tareas deshabilitadas y una revocación impide el paso siguiente.
+- Las rutas API actuales siguen funcionando con y sin `request_id`.
+
+### Condiciones de despliegue
+
+Esta decisión es una arquitectura preliminar para preparar una migración nueva; no es SQL listo para ejecutar. Antes de escribirla se debe revisar el cuerpo completo de las funciones base y sus dependencias, probar el comportamiento SECURITY DEFINER en staging y comprobar grants efectivos por firma. El cron del worker debe permanecer inactivo. Antes del despliegue se volverán a consultar conteos y configuración remota; no se asumirá que los conteos de esta auditoría siguen vigentes.
+
+**Estado:** solo lectura y documentación. No se ejecutó DDL/DML, no se modificaron permisos ni funciones, no se alteró el default de autonomía, no se cambió el cron y no se desplegó nada en Supabase.
