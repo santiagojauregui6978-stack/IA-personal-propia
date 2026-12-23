@@ -276,3 +276,48 @@ Se consultó el árbol Git recursivo completo de `main` (72 entradas, sin trunca
 **Decisión de seguridad:** el inventario de clientes versionados ya no muestra una dependencia conocida de DML directo en las tablas de proyectos, memorias, tareas o eventos. Esto no es todavía autorización para revocar grants: se mantienen como bloqueos la verificación del APK instalado y de clientes externos, más las pruebas de regresión con JWT real en un entorno aislado. La futura migración debe seguir preservando las rutas HTTP y RPC actuales y cerrar el acceso directo de forma compatible.
 
 Solo se leyeron árboles y archivos del repositorio. No se llamó a endpoints mutantes, no se modificó Supabase, no se cambió ningún permiso, no se creó ni ejecutó SQL y no se desplegó ni instaló una aplicación.
+
+### 13. Disponibilidad de staging y comprobación final de privilegios (2026-12-23)
+
+**Entornos Supabase disponibles.**
+- La cuenta conectada devuelve dos proyectos: `IA Personal Propia` (`nyoaaaapshdptqiwjtpv`, ACTIVE_HEALTHY) y `Vendedor IA` (`wiltfyjewoiavcyctwca`, INACTIVE).
+- No aparece un proyecto separado de staging ni ramas de desarrollo de base de datos para IA Personal Propia (la consulta de ramas devolvió una lista vacía).
+- El proyecto Vendedor IA no se considera entorno de pruebas: está inactivo, no se ha comprobado que su esquema coincida y no se lo debe activar ni modificar para usarlo como laboratorio.
+- Por tanto, no se ejecutarán pruebas con datos ni JWT contra producción. Tampoco se crearán proyectos nuevos ni se generarán costes sin autorización expresa.
+
+**Revalidación de privilegios efectivos de authenticated.**
+Se repitió la consulta de solo lectura usando `has_table_privilege` y `has_column_privilege` para las siete tablas privadas auditadas. Los resultados confirmaron:
+- `projects`: SELECT, INSERT, UPDATE y DELETE.
+- `project_memory_entries`: SELECT, INSERT, UPDATE y DELETE.
+- `project_events`: SELECT, INSERT y DELETE.
+- `tasks`: SELECT, INSERT y UPDATE.
+- `task_events`: SELECT, INSERT y UPDATE; no DELETE.
+- `memories`: SELECT, INSERT y UPDATE.
+- `memory_proposals`: SELECT, INSERT y UPDATE.
+- El privilegio INSERT/UPDATE de authenticated alcanza numerosas columnas internas, no solo campos editables por la interfaz. En `tasks` incluye `autonomy_enabled`, `worker_attempts`, `worker_steps`, `worker_lock_token`, `worker_lock_until`, `next_run_at`, estados y marcas de ejecución. En `memory_proposals` incluye `status`, `decided_at` y `verification_status`. En `memories` incluye `owner_id`, `archived_at` y marcas de tiempo. En `project_events` se puede insertar libremente en las columnas del evento y borrarlo.
+- La membresía de roles consultada muestra `authenticator` como miembro de `anon`, `authenticated` y `service_role`; no se identificó una membresía adicional concedida a authenticated en esa consulta. El acceso real sigue dependiendo del rol JWT asumido por PostgREST y de sus grants efectivos.
+- `public` tiene USAGE para anon y authenticated. Esto no expone por sí solo las tablas del esquema privado, pero confirma que la exposición de funciones públicas debe revisarse por separado.
+- Esta consulta confirma privilegios efectivos en el catálogo, no demuestra por sí sola qué rutas PostgREST están expuestas, ni sustituye las pruebas con JWT real.
+
+**Matriz de pruebas obligatoria para un staging futuro.**
+1. Autenticación: ejecutar con dos usuarios JWT reales y verificar que cada uno solo lee/modifica sus propios registros; probar JWT ausente, expirado y rol anon.
+2. Contratos API: probar creación simple y de proyecto, actualización de plan, memoria de proyecto, verificación, eventos, tareas, cambio de estado, archivo de memoria y decisión de propuestas; cubrir variantes con y sin `request_id`.
+3. Idempotencia: repetir cada request con misma clave y mismo payload; repetir clave con payload distinto y comprobar rechazo sin efectos parciales.
+4. DML directo: intentar INSERT/UPDATE/DELETE vía PostgREST en cada tabla; verificar que las operaciones reservadas a RPC sean denegadas, incluidas modificaciones de campos internos, autonomía, estado de propuestas y eventos.
+5. Atomicidad: forzar errores entre cambio de dominio y evento asociado; confirmar rollback completo y ausencia de eventos huérfanos.
+6. Auditoría: comprobar que el cliente no pueda fabricar, modificar o borrar eventos protegidos ni crear una falsa constancia de consentimiento.
+7. Autonomía: confirmar que toda tarea nueva nace deshabilitada; el cliente no puede activar ni alterar campos internos; consentimiento y revocación son operaciones explícitas, idempotentes y registradas por mecanismo protegido.
+8. Worker: con worker deshabilitado, no reclama tareas; con consentimiento de prueba, solo reclama la tarea autorizada; pausa/revocación/expiración impiden el paso siguiente; leases expirados, reintentos y concurrencia no duplican efectos.
+9. Regresión: ejecutar la suite Android/web/API, comparar conteos y relaciones antes/después, verificar permisos y revisar Security Advisor.
+
+**Secuencia segura cuando exista staging.**
+A. Clonar/restaurar esquema y funciones a un entorno aislado, sin copiar datos personales innecesarios; configurar secretos de prueba separados.  
+B. Crear dos identidades de prueba y obtener JWT reales por Auth; nunca pegar tokens en documentación ni GitHub.  
+C. Implementar primero RPC de dominio compatibles y probarlas sin retirar grants.  
+D. Migrar los clientes/rutas a las RPC controladas y ejecutar regresión completa.  
+E. En una migración separada, retirar DML directo y permisos sobre columnas internas, comprobar grants efectivos y repetir todas las pruebas.  
+F. Solo después de revisión y aprobación explícita, planificar despliegue a producción con backup, rollback y ventana de mantenimiento.
+
+**Bloqueo actual:** no hay staging disponible; por ello no se ejecutaron requests REST de prueba, no se crearon usuarios de prueba y no se cambió ningún permiso. No se ejecutó DDL/DML, no se desplegó, no se tocó el cron ni el worker. El default actual de autonomía permanece sin cambios y el cron sigue inactivo.
+
+**Conclusión:** la auditoría de grants ya identifica con precisión la superficie de escritura directa y los campos internos expuestos a authenticated. El siguiente paso no es aplicar REVOKE sobre producción: es disponer de staging real y validar allí las RPC de compatibilidad con JWT real.
