@@ -141,3 +141,24 @@ Para las operaciones que requieran escribir en tablas protegidas sin conceder es
 - No se creó ni aplicó una migración. El cron/worker y el default de autonomía permanecen sin cambios.
 
 **Conclusión ampliada:** el camino correcto no es revocar permisos inmediatamente ni convertir todas las RPC a SECURITY DEFINER. Primero hay que encapsular cada operación de dominio y su evento en funciones pequeñas, probarlas con JWT real y luego reducir los privilegios directos del cliente. Hasta completar eso, la autonomía debe permanecer sin activarse.
+
+
+## 8. Riesgo de borrado en cascada confirmado
+
+Se inspeccionaron las claves foráneas activas de las tablas privadas. Los resultados relevantes son:
+
+| Tabla hija | Tabla padre | Acción al borrar el padre |
+|---|---|---|
+| `private.tasks` | `private.projects` | CASCADE |
+| `private.project_memory_entries` | `private.projects` | CASCADE |
+| `private.project_events` | `private.projects` | CASCADE |
+| `private.task_events` | `private.tasks` | CASCADE |
+| `private.tasks` (tareas hijas) | `private.tasks` (tarea padre) | CASCADE |
+| `private.project_memory_entries` (memoria sucesora) | `private.project_memory_entries` (memoria referenciada) | SET NULL |
+| `private.project_events` | `private.project_memory_entries` | SET NULL |
+
+Authenticated tiene DELETE efectivo sobre `private.projects` y `private.project_memory_entries`, con políticas RLS owner-scoped. Por tanto, un DELETE directo de un proyecto propio puede eliminar en cascada sus tareas, memorias y eventos; un DELETE directo de una memoria puede dejar sus referencias en eventos como NULL. El borrado de una tarea también elimina sus eventos y tareas descendientes por las relaciones observadas.
+
+Este comportamiento aumenta la prioridad de retirar el DELETE directo del cliente después de introducir operaciones explícitas y probadas de archivo/borrado. No se debe quitar el privilegio antes de identificar las funciones y pantallas que dependen de él. Tampoco se debe sustituir por un borrado lógico sin decidir primero la política de retención y recuperación.
+
+No se ejecutó ningún DELETE ni se modificó ninguna relación. El hallazgo procede exclusivamente de la inspección de claves foráneas y privilegios efectivos.
