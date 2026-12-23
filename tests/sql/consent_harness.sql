@@ -1,0 +1,322 @@
+-- Isolated prototype test harness. Never run against the production Supabase project.
+-- Run with a disposable PostgreSQL database as its owner (GitHub Actions service container).
+
+\set ON_ERROR_STOP on
+
+CREATE ROLE anon NOLOGIN;
+CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE service_role NOLOGIN BYPASSRLS;
+CREATE SCHEMA auth;
+CREATE SCHEMA private;
+
+CREATE OR REPLACE FUNCTION auth.uid()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+AS $$
+  SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+
+GRANT USAGE ON SCHEMA auth TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
+GRANT USAGE ON SCHEMA private TO authenticated;
+
+CREATE TABLE private.execution_consents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL,
+  scope text NOT NULL CHECK (scope IN ('task_autonomy', 'device_remote_execution')),
+  resource_id uuid,
+  actions text[] NOT NULL CHECK (cardinality(actions) BETWEEN 1 AND 12),
+  status text NOT NULL CHECK (status IN ('active', 'revoked', 'expired')),
+  valid_from timestamptz NOT NULL DEFAULT now(),
+  valid_until timestamptz NOT NULL,
+  revoked_at timestamptz,
+  request_id uuid NOT NULL,
+  request_fingerprint text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (owner_id, request_id),
+  CHECK (valid_until > valid_from),
+  CHECK ((status = 'revoked') = (revoked_at IS NOT NULL))
+);
+
+CREATE TABLE private.security_audit_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  owner_id uuid NOT NULL,
+  actor_id uuid NOT NULL,
+  event_type text NOT NULL CHECK (event_type IN ('consent_granted', 'consent_revoked')),
+  consent_id uuid NOT NULL REFERENCES private.execution_consents(id),
+  request_id uuid NOT NULL,
+  outcome text NOT NULL CHECK (outcome IN ('success')),
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  details jsonb NOT NULL DEFAULT '{}'::jsonb,
+  UNIQUE (owner_id, request_id)
+);
+
+REVOKE ALL ON private.execution_consents, private.security_audit_events FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA private FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.grant_execution_consent(
+  p_scope text,
+  p_resource_id uuid,
+  p_actions text[],
+  p_valid_until timestamptz,
+  p_request_id uuid,
+  p_request_fingerprint text
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_owner uuid := auth.uid();
+  v_id uuid;
+  v_existing private.execution_consents%ROWTYPE;
+  v_allowed text[];
+BEGIN
+  IF v_owner IS NULL THEN
+    RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
+  END IF;
+  IF p_scope NOT IN ('task_autonomy', 'device_remote_execution') THEN
+    RAISE EXCEPTION 'invalid_consent_scope' USING ERRCODE = '22023';
+  END IF;
+  IF p_request_id IS NULL OR coalesce(length(p_request_fingerprint), 0) NOT BETWEEN 1 AND 128 THEN
+    RAISE EXCEPTION 'invalid_idempotency' USING ERRCODE = '22023';
+  END IF;
+  IF p_valid_until IS NULL OR p_valid_until <= now() OR p_valid_until > now() + interval '90 days' THEN
+    RAISE EXCEPTION 'invalid_consent_expiry' USING ERRCODE = '22023';
+  END IF;
+  v_allowed := CASE p_scope
+    WHEN 'task_autonomy' THEN ARRAY['plan_task', 'update_task_status']
+    ELSE ARRAY['open_whatsapp', 'open_chrome', 'open_camera', 'show_alarms']
+  END;
+  IF p_actions IS NULL OR cardinality(p_actions) < 1 OR cardinality(p_actions) > 12
+     OR EXISTS (SELECT 1 FROM unnest(p_actions) a WHERE NOT (a = ANY(v_allowed)))
+     OR cardinality(ARRAY(SELECT DISTINCT unnest(p_actions))) <> cardinality(p_actions) THEN
+    RAISE EXCEPTION 'invalid_consent_actions' USING ERRCODE = '22023';
+  END IF;
+  IF p_scope = 'task_autonomy' AND p_resource_id IS NULL THEN
+    RAISE EXCEPTION 'task_scope_requires_resource' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO v_existing
+  FROM private.execution_consents
+  WHERE owner_id = v_owner AND request_id = p_request_id;
+  IF FOUND THEN
+    IF v_existing.request_fingerprint <> p_request_fingerprint THEN
+      RAISE EXCEPTION 'idempotency_payload_conflict' USING ERRCODE = '23505';
+    END IF;
+    RETURN v_existing.id;
+  END IF;
+
+  INSERT INTO private.execution_consents(
+    owner_id, scope, resource_id, actions, status, valid_until, request_id, request_fingerprint
+  ) VALUES (
+    v_owner, p_scope, p_resource_id, p_actions, 'active', p_valid_until, p_request_id, p_request_fingerprint
+  ) RETURNING id INTO v_id;
+
+  INSERT INTO private.security_audit_events(
+    owner_id, actor_id, event_type, consent_id, request_id, outcome, details
+  ) VALUES (
+    v_owner, v_owner, 'consent_granted', v_id, p_request_id, 'success',
+    jsonb_build_object('scope', p_scope, 'resource_id', p_resource_id, 'actions', p_actions)
+  );
+  RETURN v_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.revoke_execution_consent(
+  p_consent_id uuid,
+  p_request_id uuid,
+  p_request_fingerprint text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_owner uuid := auth.uid();
+  v_consent private.execution_consents%ROWTYPE;
+BEGIN
+  IF v_owner IS NULL THEN
+    RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
+  END IF;
+  IF p_request_id IS NULL OR coalesce(length(p_request_fingerprint), 0) NOT BETWEEN 1 AND 128 THEN
+    RAISE EXCEPTION 'invalid_idempotency' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO v_consent
+  FROM private.execution_consents
+  WHERE id = p_consent_id AND owner_id = v_owner
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'consent_not_found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_consent.status = 'revoked' THEN
+    RETURN true;
+  END IF;
+  UPDATE private.execution_consents
+  SET status = 'revoked', revoked_at = now()
+  WHERE id = p_consent_id AND owner_id = v_owner;
+
+  INSERT INTO private.security_audit_events(
+    owner_id, actor_id, event_type, consent_id, request_id, outcome, details
+  ) VALUES (
+    v_owner, v_owner, 'consent_revoked', p_consent_id, p_request_id, 'success', '{}'::jsonb
+  );
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.has_active_execution_consent(
+  p_scope text,
+  p_resource_id uuid,
+  p_action text
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM private.execution_consents c
+    WHERE c.owner_id = auth.uid()
+      AND c.scope = p_scope
+      AND c.resource_id IS NOT DISTINCT FROM p_resource_id
+      AND p_action = ANY(c.actions)
+      AND c.status = 'active'
+      AND c.valid_from <= now()
+      AND c.valid_until > now()
+  )
+$$;
+
+REVOKE ALL ON FUNCTION public.grant_execution_consent(text, uuid, text[], timestamptz, uuid, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.revoke_execution_consent(uuid, uuid, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.has_active_execution_consent(text, uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.grant_execution_consent(text, uuid, text[], timestamptz, uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.revoke_execution_consent(uuid, uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.has_active_execution_consent(text, uuid, text) TO authenticated;
+
+-- Owner A grants one task-specific permission.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false);
+SELECT public.grant_execution_consent(
+  'task_autonomy',
+  '11111111-1111-4111-8111-111111111111',
+  ARRAY['plan_task'],
+  now() + interval '1 day',
+  'aaaaaaaa-0000-4000-8000-000000000001',
+  'owner-a-grant-v1'
+) AS consent_a \gset
+
+-- Idempotent retry returns the same consent and does not duplicate audit.
+SELECT public.grant_execution_consent(
+  'task_autonomy',
+  '11111111-1111-4111-8111-111111111111',
+  ARRAY['plan_task'],
+  now() + interval '1 day',
+  'aaaaaaaa-0000-4000-8000-000000000001',
+  'owner-a-grant-v1'
+) = :'consent_a'::uuid AS retry_same \gset
+\if :retry_same
+\echo 'PASS: idempotent retry returns original consent'
+\else
+\echo 'FAIL: idempotent retry changed consent'
+\quit 1
+\endif
+
+SELECT public.has_active_execution_consent(
+  'task_autonomy', '11111111-1111-4111-8111-111111111111', 'plan_task'
+) AS owner_a_allowed \gset
+\if :owner_a_allowed
+\echo 'PASS: owner A sees own active consent'
+\else
+\echo 'FAIL: owner A cannot use own active consent'
+\quit 1
+\endif
+
+-- Direct table reads/writes must be denied to the application role.
+DO $$
+BEGIN
+  BEGIN
+    PERFORM 1 FROM private.execution_consents;
+    RAISE EXCEPTION 'direct_consent_read_was_allowed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    INSERT INTO private.security_audit_events(owner_id, actor_id, event_type, consent_id, request_id, outcome)
+    VALUES (auth.uid(), auth.uid(), 'consent_granted', :'consent_a'::uuid, gen_random_uuid(), 'success');
+    RAISE EXCEPTION 'direct_audit_insert_was_allowed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END;
+$$;
+RESET ROLE;
+
+-- Owner B cannot see or revoke A's consent.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', false);
+SELECT public.has_active_execution_consent(
+  'task_autonomy', '11111111-1111-4111-8111-111111111111', 'plan_task'
+) AS owner_b_denied \gset
+\if :owner_b_denied
+\echo 'FAIL: owner B inherited owner A consent'
+\quit 1
+\else
+\echo 'PASS: owner B cannot use owner A consent'
+\endif
+
+DO $$
+BEGIN
+  BEGIN
+    PERFORM public.revoke_execution_consent(
+      :'consent_a'::uuid,
+      'bbbbbbbb-0000-4000-8000-000000000001',
+      'owner-b-revoke'
+    );
+    RAISE EXCEPTION 'cross_owner_revoke_was_allowed';
+  EXCEPTION WHEN SQLSTATE 'P0002' THEN
+    NULL;
+  END;
+END;
+$$;
+RESET ROLE;
+
+-- Owner A revokes; the permission must become unusable immediately.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false);
+SELECT public.revoke_execution_consent(
+  :'consent_a'::uuid,
+  'aaaaaaaa-0000-4000-8000-000000000002',
+  'owner-a-revoke-v1'
+);
+SELECT public.has_active_execution_consent(
+  'task_autonomy', '11111111-1111-4111-8111-111111111111', 'plan_task'
+) AS revoked_denied \gset
+\if :revoked_denied
+\echo 'FAIL: revoked consent remains active'
+\quit 1
+\else
+\echo 'PASS: revocation disables permission'
+\endif
+RESET ROLE;
+
+-- Anonymous users cannot execute consent RPCs; app roles cannot write audit rows.
+DO $$
+BEGIN
+  IF has_function_privilege('anon', 'public.grant_execution_consent(text,uuid,text[],timestamp with time zone,uuid,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'anon_can_grant_consent';
+  END IF;
+  IF has_table_privilege('authenticated', 'private.security_audit_events', 'INSERT') THEN
+    RAISE EXCEPTION 'authenticated_can_write_audit';
+  END IF;
+  IF has_table_privilege('authenticated', 'private.execution_consents', 'SELECT') THEN
+    RAISE EXCEPTION 'authenticated_can_read_consent_table_directly';
+  END IF;
+END;
+$$;
+
+SELECT 'PASS: consent harness completed' AS result;
