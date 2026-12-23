@@ -537,8 +537,16 @@ class MainActivity : Activity() {
                             updateCommandStateBlocking(
                                 deviceId, commandId, leaseToken,
                                 if (launched) "completed" else "failed",
-                                if (launched) "android_start_activity_accepted" else "android_start_activity_failed",
-                                if (launched) "Android aceptó startActivity." else "No se pudo iniciar la actividad permitida."
+                                when {
+                                    !stillAuthorized -> "local_policy_revoked_before_execution"
+                                    launched -> "android_start_activity_accepted"
+                                    else -> "android_start_activity_failed"
+                                },
+                                when {
+                                    !stillAuthorized -> "La política local fue pausada o revocada antes de ejecutar."
+                                    launched -> "Android aceptó startActivity."
+                                    else -> "No se pudo iniciar la actividad permitida."
+                                }
                             )
                         } catch (_: Exception) {
                             runOnUiThread { status.text = "La acción fue procesada, pero no se pudo registrar el resultado en el servidor." }
