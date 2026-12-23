@@ -628,4 +628,62 @@ La prueba se ejecuta en el servicio PostgreSQL efímero del workflow manual del 
 
 
 
+
+## 19. Integración del consentimiento con el canal real de órdenes Android
+
+Fecha: 2026-12-23. Revisión de solo lectura de las definiciones desplegadas de `ia_personal_claim_device_command`, `ia_personal_set_device_command_state`, `ia_personal_enqueue_device_command` y Edge Function `ia-device-auth`.
+
+### 19.1 Brecha verificada en producción
+
+- `ia_personal_claim_device_command` verifica que el dispositivo esté activo, selecciona órdenes vigentes y reclama una orden mediante `FOR UPDATE SKIP LOCKED`. No consulta `execution_consents`, ni valida scope, recurso o acción.
+- El claim actual cambia la orden a `awaiting_confirmation`, crea un lease de dos minutos y devuelve `requires_confirmation`. No distingue consentimiento de servidor de la confirmación manual.
+- `ia_personal_set_device_command_state` valida dispositivo activo, lease, expiración y transiciones. Permite `approved → executing`, pero no vuelve a comprobar consentimiento remoto.
+- `ia_personal_enqueue_device_command` valida propiedad del dispositivo, payload y allowlist de comandos; no comprueba consentimiento de ejecución.
+- La Edge Function `ia-device-auth` invoca esas RPC después de validar firma ECDSA, nonce y dispositivo. Su ruta de verificación informa capacidades de sondeo manual y confirmación local. No aplica todavía un gate de consentimiento.
+- La política local cifrada Android de PR #10/#11 sigue siendo independiente y todavía no habilita recepción background ni ejecución automática en el teléfono.
+
+Conclusión: las RPC desplegadas no están conectadas al consentimiento propuesto. El consentimiento del PR #13 es todavía un prototipo aislado, no una protección activa del canal Android.
+
+### 19.2 Mapeo cerrado requerido
+
+El servidor debe derivar la acción desde el tipo y payload exactos de la orden, sin aceptar un nombre de acción enviado por el cliente:
+- `open_app` con solo `{"package":"com.whatsapp"}` → `open_whatsapp`.
+- `open_app` con solo `{"package":"com.android.chrome"}` → `open_chrome`.
+- `open_camera` con payload vacío → `open_camera`.
+- `open_alarms` con payload vacío → `show_alarms`.
+- `open_settings`, paquetes no listados, claves adicionales, payload ausente o extra → no autorizable automáticamente.
+
+El arnés del PR #13 añade un prototipo privado de este mapeo y una función de prueba que bloquea con `FOR SHARE` la fila de consentimiento activo exacta. La función se limita al rol interno `service_role`; no se expone a `anon` ni `authenticated`.
+
+### 19.3 Orden de comprobaciones y bloqueos
+
+Para la futura integración:
+1. La identidad del propietario debe salir del registro del dispositivo emparejado, nunca de un owner_id enviado por el teléfono.
+2. Derivar acción con el mapeo cerrado y buscar consentimiento activo del scope `device_remote_execution`, para el UUID exacto del dispositivo y la acción exacta.
+3. Adquirir el bloqueo compartido de la fila de consentimiento (`FOR SHARE`) antes de bloquear la orden (`FOR UPDATE SKIP LOCKED`), y después revalidar estado, lease, expiración y propiedad de la orden.
+4. Repetir la comprobación y el bloqueo al intentar `approved → executing`. Si falta el consentimiento, expira o fue revocado, no autorizar el inicio y devolver un estado/código inequívoco.
+5. Mantener la política Android Keystore como segunda autoridad local; el backend nunca puede ampliar lo que permite el teléfono.
+
+La revocación toma `FOR UPDATE` sobre la fila del consentimiento. Por eso espera a que termine una transacción que ya tomó `FOR SHARE`; después de confirmar la revocación, los siguientes gates ya no encuentran consentimiento activo. El arnés incorpora una prueba de dos sesiones para comprobar esa serialización, además de la prueba de revocaciones idénticas.
+
+### 19.4 Límite distribuido que no se debe ocultar
+
+El bloqueo PostgreSQL solo dura hasta el commit de la RPC. El efecto físico ocurre después, en Android, fuera de esa transacción. Por tanto, no existe una garantía absoluta de que una revocación del servidor pueda cancelar una acción que ya recibió autorización final y cuya ejecución remota todavía no comenzó. Una conexión caída tampoco puede recibir una revocación instantánea.
+
+La semántica segura debe ser: la revocación impide nuevas autorizaciones y nuevos inicios que aún no hayan pasado el gate final; una acción cuyo gate final ya fue confirmado puede estar en curso. Android debe comprobar su política local inmediatamente antes del efecto y bloquear ante pausa/revocación local. No presentar la revocación como cancelación retroactiva de un efecto ya autorizado o iniciado.
+
+Para acciones sensibles o de mayor impacto, el diseño deberá mantener confirmación manual y no incorporarlas a la allowlist automática por defecto.
+
+### 19.5 Estado de implementación y pruebas
+
+El PR #13 ahora contiene:
+- mapeo exacto de comandos Android a acciones de consentimiento;
+- función interna de gate con bloqueo compartido de la autorización;
+- prueba de rechazo de comandos no mapeados y payloads con claves adicionales;
+- script de dos sesiones que comprueba que la revocación espera a una comprobación final en curso;
+- workflow manual PostgreSQL efímero que ejecutaría el arnés y ambas pruebas de concurrencia.
+
+Todo sigue sin ejecución real: no se inició el workflow ni se ejecutó PostgreSQL. Las RPC y Edge Function desplegadas no se modificaron. Antes de tocar producción habrá que preparar migración separada, adaptar claim y transición a `executing`, probar los cambios en un PostgreSQL aislado y revisar compatibilidad con el protocolo Android existente.
+
+
 **Estado:** contrato documentado y pruebas sintéticas añadidas al PR #13. No se creó ni modificó ninguna tabla, RPC, migración, política, grant, Edge Function, worker, cron, APK, emparejamiento o dato de producción. No se inició GitHub Actions ni se generó gasto.
