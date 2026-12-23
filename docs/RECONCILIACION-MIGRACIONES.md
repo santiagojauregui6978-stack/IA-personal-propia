@@ -518,3 +518,48 @@ Se recuperó el código activo de solo lectura (versión 43; no se desplegó ni 
 - El código de la función se consultó como versión activa, pero la inspección no demuestra que todos los clientes externos usen exclusivamente esta Edge Function. Antes de cambiar grants hay que buscar también clientes web/Android y otros RPC callers.
 - No se realizaron llamadas HTTP mutantes ni cambios en Supabase. Esta trazabilidad describe código recuperado y funciones existentes, no una prueba end-to-end.
 
+
+
+## Revisión ampliada del contexto de ejecución de las funciones escritoras (2026-12-23)
+
+Se volvió a consultar `pg_proc` y las definiciones activas de todas las funciones públicas que referencian las tablas de tareas, eventos y memorias de proyecto. La consulta fue de solo lectura.
+
+### Propiedad y modo de seguridad observados
+
+Las funciones escritoras de usuario identificadas son propiedad de `postgres`, tienen `search_path = ''` y actualmente están marcadas como `SECURITY INVOKER`. El inventario incluye:
+
+- `ia_personal_create_task` y `ia_personal_create_project_task`.
+- Ambas sobrecargas de `ia_personal_set_task_status`.
+- `ia_personal_add_project_memory` y `ia_personal_create_project_memory_proposals`.
+- Ambas sobrecargas de `ia_personal_log_project_event`.
+- Ambas sobrecargas de `ia_personal_set_project_memory_verification`.
+- Ambas sobrecargas de `ia_personal_update_project_plan`.
+
+También se confirmaron los wrappers idempotentes de creación como `SECURITY DEFINER`, propiedad de `postgres`, con `search_path = ''`. Las funciones del worker `ia_personal_worker_claim_task` y `ia_personal_worker_finish_step` son igualmente `SECURITY DEFINER`, pero sus permisos EXECUTE están limitados a `service_role`.
+
+### Consecuencia para llamadas encadenadas
+
+Cuando una función `SECURITY DEFINER` invoca una función `SECURITY INVOKER`, la función invocada utiliza el contexto de privilegios vigente del invocador. Por eso, una llamada a la función base desde un wrapper privilegiado no equivale a una llamada directa de authenticated a esa misma función base. Este comportamiento explica cómo los wrappers idempotentes existentes pueden llamar a funciones base invoker que escriben tablas, pero debe probarse con JWT y roles reales en staging antes de usarlo como fundamento de una migración.
+
+Las funciones base también se ejecutan directamente desde rutas activas cuando la API omite `request_id`; en esos casos siguen dependiendo de los privilegios de tabla concedidos a authenticated. No se puede revocar permisos de tabla y asumir que los wrappers existentes cubren todas las operaciones.
+
+### Corrección del alcance de la estrategia preliminar
+
+La propuesta anterior de convertir solo las cuatro funciones de tareas no cubre todos los escritores que dependen de `project_events` y `project_memory_entries`. El inventario ampliado demuestra que cualquier endurecimiento de INSERT/UPDATE/DELETE debe considerar también creación de propuestas, memoria de proyecto, verificación, registro genérico de eventos y actualización de planes.
+
+No se decide todavía convertir todas esas funciones a `SECURITY DEFINER` en bloque. La siguiente migración deberá separar las operaciones por tabla y finalidad, revisar los grants efectivos de cada columna, y elegir para cada ruta entre:
+
+1. mantener una operación invoker con privilegios de columna mínimos cuando eso impida alterar campos sensibles como `autonomy_enabled` sin romper su función; o
+2. encapsular la escritura en una función privilegiada con `search_path = ''`, validación explícita de `auth.uid()` y propietario, argumentos estrictos y EXECUTE mínimo, cuando se necesite impedir DML directo o proteger la integridad del historial.
+
+En particular, el consentimiento de autonomía no debe depender de una columna modificable por los permisos generales de UPDATE ni de eventos genéricos. Debe tener su propio registro y RPC. Las operaciones de escritura de eventos deben seguir siendo compatibles con la API activa, pero no deben convertirse en evidencia de consentimiento.
+
+### Próximas pruebas necesarias
+
+- Probar en staging la diferencia entre llamada directa authenticated a cada función invoker y llamada a través de su wrapper definer.
+- Verificar el valor de `current_user`, `session_user` y `auth.uid()` dentro de la cadena, sin exponer datos de producción.
+- Probar grants de tabla y columna para INSERT/UPDATE, y que los campos protegidos no puedan cambiarse por DML directo.
+- Probar todos los escritores enumerados, incluidas las rutas sin `request_id`, antes y después de restringir privilegios.
+- Confirmar que los eventos de proyecto no se pueden borrar o falsificar por DML directo una vez que las funciones controladas cubran los casos legítimos.
+
+**Estado:** inventario y análisis de solo lectura. No se ejecutó SQL de escritura, no se cambiaron funciones, permisos, tablas ni políticas; el cron del worker permanece inactivo.
