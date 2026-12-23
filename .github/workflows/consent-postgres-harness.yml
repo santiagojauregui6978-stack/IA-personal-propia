@@ -35,3 +35,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: bash tests/sql/consent_concurrency.sh
+      - name: Run final device authorization versus revocation race test
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/sql/consent_device_gate_race.sh
