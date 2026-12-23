@@ -683,7 +683,12 @@ La revisión de `MainActivity.kt` en PR #11 detectó una segunda brecha que debe
 - El servidor sólo podrá devolver `requires_confirmation=false` cuando haya comprobado el consentimiento remoto vigente para ese dispositivo y esa acción exacta. El teléfono vuelve a comprobar su política Keystore justo antes del efecto.
 - Los comandos manuales (`requires_confirmation=true`) conservan el flujo actual de aprobación en el teléfono; el consentimiento remoto no debe reemplazar esa confirmación individual.
 
-No se modificó PR #11 porque su workflow de pruebas instrumentadas se dispara automáticamente al actualizar el PR y el usuario no autorizó consumo adicional de minutos. La corrección queda como requisito bloqueante para una actualización Android posterior y deberá incluir pruebas de que `true`/campo ausente nunca habilitan ejecución automática.
+Para no disparar el workflow instrumentado de PR #11 ni consumir minutos sin autorización, no se modificó ese PR. Se creó la rama aislada `android-server-confirmation-gate` desde su HEAD actual. Allí se implementó:
+- el camino automático exige `requires_confirmation=false` del servidor, acción mapeada y permiso local Keystore;
+- si el campo falta, es true, la acción no está mapeada o la política local no la permite, se conserva la confirmación manual;
+- se añadieron dos pruebas instrumentadas: conjunción de autorización servidor/local y valor por defecto manual cuando falta el campo.
+
+La rama no tiene PR abierto y no se ejecutó CI. La corrección queda separada hasta que se pueda revisar e integrar con las pruebas instrumentadas autorizadas.
 
 ### 19.6 Estados de órdenes y cancelación segura
 
