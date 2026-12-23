@@ -615,6 +615,29 @@ SELECT public.has_active_execution_consent(
 \echo 'PASS: device consent cannot authorize task autonomy'
 \endif
 
+-- Once the exact device consent is revoked, the server-side gate must fail closed.
+SELECT public.revoke_execution_consent(
+  :'device_consent_a'::uuid,
+  'aaaaaaaa-0000-4000-8000-000000000023',
+  'owner-a-device-revoke-v1'
+);
+RESET ROLE;
+SET ROLE service_role;
+SELECT private.lock_active_device_command_consent(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '22222222-2222-4222-8222-222222222222',
+  'open_camera',
+  '{}'::jsonb
+) IS NULL AS revoked_device_denied \\gset
+\\if :revoked_device_denied
+\\echo 'PASS: revoked device consent blocks the server-side gate'
+\\else
+\\echo 'FAIL: revoked device consent still passes the server-side gate'
+\\quit 1
+\\endif
+RESET ROLE;
+SET ROLE authenticated;
+
 -- Direct table reads/writes must be denied to the application role.
 DO $$
 BEGIN
