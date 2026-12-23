@@ -250,6 +250,19 @@ SELECT public.grant_execution_consent(
   'owner-a-grant-v1'
 ) = :'consent_a'::uuid AS retry_same \gset
 SELECT set_config('test.consent_a', :'consent_a', false);
+DO $
+BEGIN
+  BEGIN
+    PERFORM public.grant_execution_consent(
+      'task_autonomy', '11111111-1111-4111-8111-111111111111', ARRAY['plan_task'],
+      now() + interval '1 day', 'aaaaaaaa-0000-4000-8000-000000000001', 'different-payload'
+    );
+    RAISE EXCEPTION 'grant_idempotency_conflict_was_allowed';
+  EXCEPTION WHEN SQLSTATE '23505' THEN
+    NULL;
+  END;
+END;
+$;
 \if :retry_same
 \echo 'PASS: idempotent retry returns original consent'
 \else
@@ -324,6 +337,26 @@ SELECT public.revoke_execution_consent(
   'aaaaaaaa-0000-4000-8000-000000000002',
   'owner-a-revoke-v1'
 );
+-- Exact retry is accepted; reusing the key with a different payload is rejected.
+SELECT public.revoke_execution_consent(
+  :'consent_a'::uuid,
+  'aaaaaaaa-0000-4000-8000-000000000002',
+  'owner-a-revoke-v1'
+);
+DO $
+BEGIN
+  BEGIN
+    PERFORM public.revoke_execution_consent(
+      current_setting('test.consent_a')::uuid,
+      'aaaaaaaa-0000-4000-8000-000000000002',
+      'different-revoke-payload'
+    );
+    RAISE EXCEPTION 'revoke_idempotency_conflict_was_allowed';
+  EXCEPTION WHEN SQLSTATE '23505' THEN
+    NULL;
+  END;
+END;
+$;
 SELECT public.has_active_execution_consent(
   'task_autonomy', '11111111-1111-4111-8111-111111111111', 'plan_task'
 ) AS revoked_denied \gset
