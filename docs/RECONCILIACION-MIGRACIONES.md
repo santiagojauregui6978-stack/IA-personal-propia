@@ -601,3 +601,48 @@ Las funciones ya listadas para tareas, memorias de proyecto, planes y eventos ta
 Este resultado amplía el alcance de cualquier futura revocación de INSERT/UPDATE: también deben mantenerse la creación de proyectos, el archivo de memorias globales, las propuestas y la decisión sobre propuestas. No se debe asumir que el inventario anterior de tareas y eventos cubría todas las escrituras legítimas de la aplicación. La próxima etapa debe cotejar estas funciones con las rutas de ia-personal-api y las herramientas del chat, y revisar por separado las tablas memories y memory_proposals antes de proponer grants.
 
 **Estado:** inspección de solo lectura. No se modificaron funciones, permisos, políticas, tablas ni datos.
+
+
+## Rutas activas de memoria y proyectos: cotejo con la API (2026-12-23)
+
+Se recuperó nuevamente el código activo de la Edge Function `ia-personal-api` y se cotejaron las rutas de escritura con las funciones PostgreSQL. La función usa el JWT del usuario y un cliente Supabase con la clave anon; las llamadas RPC se ejecutan con el contexto authenticated del JWT, no con service_role.
+
+### Mapeo de rutas de escritura
+
+| Ruta | RPC utilizada | Observación |
+|---|---|---|
+| `POST /projects` | `ia_personal_create_project` o wrapper idempotente | Si falta request_id, usa la función base invoker. |
+| `POST /projects/{id}/tasks` | `ia_personal_create_project_task` o wrapper idempotente | La ruta conserva compatibilidad sin request_id. |
+| `POST /projects/{id}/plan` | `ia_personal_update_project_plan` | request_id opcional; ambas variantes son invoker. |
+| `POST /projects/{id}/memory` | `ia_personal_add_project_memory` | Sin request_id en la ruta actual. |
+| `POST /projects/{id}/events` | `ia_personal_log_project_event` | request_id opcional. |
+| `POST /projects/{id}/memory/{memory_id}/verify` | `ia_personal_set_project_memory_verification` | request_id opcional. |
+| `POST /tasks` | `ia_personal_create_task` o wrapper idempotente | Si falta request_id, usa la función base invoker. |
+| `POST /tasks/{id}/status` | `ia_personal_set_task_status` | request_id opcional; ambas variantes son invoker. |
+| `POST /memories/{id}/archive` | `ia_personal_archive_memory` | Actualiza archived_at; owner check dentro de la RPC. |
+| `POST /memory-proposals/{id}/decision` | `ia_personal_decide_memory_proposal` | Solo acepta approved/rejected; owner check y bloqueo de fila. |
+
+La extracción automática de propuestas, cuando está explícitamente habilitada por configuración, llama a `ia_personal_create_memory_proposals` y `ia_personal_create_project_memory_proposals`. La API no ofrece un endpoint de escritura directa de memorias globales: la aprobación de una propuesta crea la memoria mediante la RPC de decisión. Sin embargo, los grants de tabla permiten saltarse esas rutas mediante DML directo autenticado.
+
+### Observaciones de las funciones de memoria global
+
+- `ia_personal_archive_memory` comprueba `auth.uid()`, verifica propietario, bloquea la fila con `FOR UPDATE` y archiva de forma idempotente. Es SECURITY INVOKER.
+- `ia_personal_create_memory_proposals` verifica que la conversación pertenezca al usuario, limita cantidad y longitud, valida categoría y evita duplicados pendientes o memorias activas. Es SECURITY INVOKER.
+- `ia_personal_decide_memory_proposal` valida decisión, comprueba propietario, bloquea la propuesta, impide decisiones incompatibles repetidas y crea la memoria si se aprueba. Es SECURITY INVOKER.
+- `ia_personal_create_project` valida autenticación, slug, nombre y descripción, e inserta con owner_id derivado de auth.uid(). Es SECURITY INVOKER.
+
+Estas validaciones son buenas dentro de la RPC, pero no protegen frente a INSERT/UPDATE directo si authenticated conserva grants de tabla y políticas RLS owner-scoped.
+
+### Riesgo adicional confirmado en tablas de memoria
+
+Las tablas `private.memories` y `private.memory_proposals` tienen RLS owner-scoped, pero authenticated conserva SELECT, INSERT y UPDATE a nivel de tabla. Por tanto, una sesión puede crear o alterar directamente sus memorias y propuestas, incluido el estado de una propuesta, sin ejecutar `ia_personal_decide_memory_proposal`. RLS impide afectar filas de otros propietarios, pero no obliga a seguir el flujo de validación/aprobación de la RPC.
+
+Las tablas `projects` y `project_memory_entries` también permiten INSERT/UPDATE/DELETE directos para filas propias. Por consiguiente, cualquier endurecimiento debe abarcar las cuatro familias (memories, memory_proposals, projects y project_memory_entries), además de tasks y eventos, y mantener todas las rutas legítimas mediante RPC compatibles.
+
+### Consecuencia para el diseño de la migración
+
+El objetivo no es bloquear al propietario para que no pueda administrar sus datos, sino hacer que las mutaciones con significado de estado pasen por operaciones verificadas. Lecturas owner-scoped pueden conservarse. Las escrituras deben moverse a RPC controladas con validación de propietario, transición de estado, idempotencia cuando corresponda y auditoría protegida; después se retiran grants DML directos. No se deben crear RPC SECURITY DEFINER genéricas que acepten tabla/columna arbitraria. Cada operación debe tener una función específica, argumentos estrictos, `search_path = ''`, nombres cualificados y EXECUTE mínimo.
+
+Antes de revocar grants, hay que actualizar o confirmar todas las rutas que hoy llaman funciones invoker y comprobar el comportamiento de llamadas anidadas desde wrappers definer. No se puede cambiar solamente el endpoint: hay clientes existentes y rutas sin request_id que deben seguir funcionando durante la transición.
+
+**Estado:** cotejo de código activo y SQL de solo lectura. No se ejecutó DML ni se modificaron funciones, grants, RLS, Edge Functions o datos de producción.
