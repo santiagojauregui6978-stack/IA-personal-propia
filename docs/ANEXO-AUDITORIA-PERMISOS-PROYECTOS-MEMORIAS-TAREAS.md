@@ -598,4 +598,21 @@ El PR #13 incorpora casos sintéticos para comprobar:
 
 Estas comprobaciones son revisión estática del archivo SQL hasta que el arnés se ejecute en PostgreSQL efímero. No prueban todavía JWT/Auth/RLS reales, el worker desplegado ni la integración Android.
 
+### 18.6 Atomicidad de consentimiento y auditoría
+
+La concesión y su evento de auditoría deben confirmar o revertirse juntos en una misma transacción. La revocación debe insertar el evento y actualizar el consentimiento dentro de la misma transacción. Un fallo en cualquiera de las dos escrituras debe dejar el estado previo intacto.
+
+El arnés incorpora triggers de inyección de fallos, limitados al entorno sintético:
+- Fuerza un error al insertar el evento de concesión y comprueba que no quede ni consentimiento ni auditoría parcial.
+- Fuerza un error al actualizar el consentimiento durante la revocación y comprueba que el consentimiento siga activo y no quede evento de revocación parcial.
+- Los bloques de prueba verifican el mensaje específico del fallo inyectado para evitar falsos positivos por una excepción provocada por la propia prueba.
+
+Los reintentos también verifican invariantes:
+- Un reintento de concesión solo devuelve el consentimiento existente si existe el evento `consent_granted` correspondiente, con actor, recurso y huella coincidentes.
+- Un reintento de revocación solo se considera exitoso si el evento `consent_revoked` coincide y el consentimiento ya está efectivamente revocado.
+- Si auditoría y estado divergen, se devuelve un error de integridad en vez de declarar éxito.
+
+Todo lo anterior sigue siendo un arnés sintético sin ejecución real. La atomicidad de una llamada RPC se apoya en la transacción PostgreSQL que envuelve la función; la prueba de fallos debe ejecutarse en PostgreSQL antes de aprobar el diseño.
+
+
 **Estado:** contrato documentado y pruebas sintéticas añadidas al PR #13. No se creó ni modificó ninguna tabla, RPC, migración, política, grant, Edge Function, worker, cron, APK, emparejamiento o dato de producción. No se inició GitHub Actions ni se generó gasto.
