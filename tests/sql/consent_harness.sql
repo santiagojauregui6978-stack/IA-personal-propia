@@ -283,12 +283,13 @@ SELECT public.grant_execution_consent(
   'owner-a-grant-v1'
 ) = :'consent_a'::uuid AS retry_same \gset
 SELECT set_config('test.consent_a', :'consent_a', false);
+SELECT set_config('test.grant_expiry', :'grant_expiry', false);
 DO $
 BEGIN
   BEGIN
     PERFORM public.grant_execution_consent(
       'task_autonomy', '11111111-1111-4111-8111-111111111111', ARRAY['plan_task'],
-      :'grant_expiry'::timestamptz, 'aaaaaaaa-0000-4000-8000-000000000001', 'different-payload'
+      current_setting('test.grant_expiry')::timestamptz, 'aaaaaaaa-0000-4000-8000-000000000001', 'different-payload'
     );
     RAISE EXCEPTION 'grant_idempotency_conflict_was_allowed';
   EXCEPTION WHEN SQLSTATE '23505' THEN
@@ -311,6 +312,67 @@ SELECT public.has_active_execution_consent(
 \else
 \echo 'FAIL: owner A cannot use own active consent'
 \quit 1
+\endif
+
+-- A task consent must never authorize a device, and a device consent must
+-- never authorize a task. Device permissions are bound to one exact device.
+SELECT public.has_active_execution_consent(
+  'device_remote_execution', '11111111-1111-4111-8111-111111111111', 'open_camera'
+) AS task_cannot_authorize_device \gset
+\if :task_cannot_authorize_device
+\echo 'FAIL: task consent authorized a device action'
+\quit 1
+\else
+\echo 'PASS: task consent cannot authorize device action'
+\endif
+
+SELECT public.grant_execution_consent(
+  'device_remote_execution',
+  '22222222-2222-4222-8222-222222222222',
+  ARRAY['open_camera'],
+  :'grant_expiry'::timestamptz,
+  'aaaaaaaa-0000-4000-8000-000000000021',
+  'owner-a-device-grant-v1'
+) AS device_consent_a \gset
+
+SELECT public.has_active_execution_consent(
+  'device_remote_execution', '22222222-2222-4222-8222-222222222222', 'open_camera'
+) AS exact_device_allowed \gset
+\if :exact_device_allowed
+\echo 'PASS: device consent permits its exact device and action'
+\else
+\echo 'FAIL: exact device consent was not recognized'
+\quit 1
+\endif
+
+SELECT public.has_active_execution_consent(
+  'device_remote_execution', '33333333-3333-4333-8333-333333333333', 'open_camera'
+) AS other_device_denied \gset
+\if :other_device_denied
+\echo 'FAIL: device consent leaked to another device'
+\quit 1
+\else
+\echo 'PASS: device consent is bound to one device'
+\endif
+
+SELECT public.has_active_execution_consent(
+  'device_remote_execution', '22222222-2222-4222-8222-222222222222', 'open_whatsapp'
+) AS other_action_denied \gset
+\if :other_action_denied
+\echo 'FAIL: device consent authorized an unlisted action'
+\quit 1
+\else
+\echo 'PASS: device consent rejects unlisted actions'
+\endif
+
+SELECT public.has_active_execution_consent(
+  'task_autonomy', '22222222-2222-4222-8222-222222222222', 'plan_task'
+) AS device_cannot_authorize_task \gset
+\if :device_cannot_authorize_task
+\echo 'FAIL: device consent authorized a task'
+\quit 1
+\else
+\echo 'PASS: device consent cannot authorize task autonomy'
 \endif
 
 -- Direct table reads/writes must be denied to the application role.
