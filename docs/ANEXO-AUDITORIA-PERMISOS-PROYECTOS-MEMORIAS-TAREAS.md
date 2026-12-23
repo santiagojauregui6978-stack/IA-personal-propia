@@ -207,3 +207,32 @@ Hay una oportunidad para reducir riesgo con una migración posterior, pero no de
 - No se modificaron grants, RLS, funciones, triggers, datos, cron, worker, APK ni pairing.
 
 **Conclusión:** el API versionado observado ya centraliza las escrituras de proyecto en RPC y no expone borrado para proyectos/memorias de proyecto/eventos. El siguiente paso es comprobar todos los clientes reales y diseñar la política de archivo/retención antes de revocar DELETE o alterar funciones.
+
+### 10. Cotejo de clientes versionados: web, API y Android (2026-12-23)
+
+Se revisaron los archivos completos versionados y las ramas conocidas del repositorio:
+
+**Interfaz web privada (`supabase/functions/ia-personal-web/index.ts`, rama main; incorporada por PR #1).**
+- La interfaz crea el cliente Supabase para autenticación/sesión (`createClient`) y usa `authenticatedRequest()` para llamadas HTTP autenticadas.
+- Las operaciones de proyectos, memoria de proyecto, eventos, tareas y memorias se envían a la Edge Function `ia-personal-api` mediante `api(path, method, body)`; no se encontró acceso directo del navegador a `/rest/v1`, `supabase.from(...)` ni DML directo sobre las tablas auditadas.
+- Se encontró una operación `delete()` en IndexedDB para borrar un registro local de operaciones pendientes; no es una solicitud DELETE a Supabase ni elimina proyectos, memorias o eventos remotos.
+- La interfaz consume rutas de lectura/escritura como `/projects`, `/projects/{id}/context`, `/projects/{id}/memory`, `/projects/{id}/events`, `/projects/{id}/tasks`, `/tasks`, `/memories` y decisiones/archivo de memorias. No se encontró una acción de borrar proyectos, entradas de memoria de proyecto o eventos.
+- El archivo de la interfaz está concentrado en un único `index.ts` que contiene HTML/CSS/JavaScript embebido; no se identificó un segundo archivo frontend separado en los archivos modificados por PR #1.
+
+**API (`supabase/functions/ia-personal-api/index.ts`, rama main).**
+- Se inspeccionó el archivo completo; las operaciones de las familias auditadas se ejecutan mediante llamadas `supabase.rpc(...)`.
+- No se encontró `supabase.from(...)`, `DELETE FROM` ni acceso REST directo a las tablas privadas en esta Edge Function.
+- Las rutas de proyecto/memoria/eventos/tareas corresponden al inventario de la sección anterior. La API no expone rutas DELETE para proyectos, memorias de proyecto o eventos.
+- Esto confirma el comportamiento del código versionado actual, pero no demuestra que no existan integraciones externas, clientes antiguos fuera del repositorio o instalaciones con versiones distintas.
+
+**Aplicación Android complementaria.**
+- La ruta versionada es `android/app/src/main/java/com/iapersonal/propia/MainActivity.kt` en las ramas `feat/integracion-app-android`, `android-companion-foundation`, `android-unattended-architecture` y `android-policy-command-gate`. En `main` no está presente esa ruta.
+- La actividad Android usa HTTP firmado hacia los endpoints de autenticación/vínculo y órdenes del dispositivo (`/commands/next` y `/commands/{id}/state`); no contiene referencias a `projects`, `project_memory_entries`, `project_events`, Supabase REST ni operaciones de borrado de esas tablas.
+- El HEAD de `android-policy-command-gate` incorpora la compuerta de política local; sigue siendo código de una rama/PR abierto, no prueba de que esa versión esté instalada en el Motorola.
+- No se puede inspeccionar desde GitHub el APK que está físicamente instalado ni identificar con certeza qué versión usa el teléfono sin obtener su versión/hash desde el propio dispositivo. Por tanto, no se da por cerrada la compatibilidad de instalaciones anteriores.
+
+**Conclusión provisional para permisos.**
+- Para los clientes web y API versionados revisados, no aparece dependencia de DML directo sobre las tablas auditadas; las escrituras pasan por RPC.
+- Para las ramas Android revisadas, la aplicación complementaria no consume esas tablas.
+- Esta evidencia reduce el riesgo de romper los clientes versionados al restringir DML directo, pero todavía no autoriza retirar grants: quedan pendientes la comprobación de clientes externos/no versionados, la versión exacta del APK instalado y las pruebas de regresión con JWT real en staging.
+- No se retiró ningún grant, no se creó ni ejecutó una migración, no se desplegó ninguna función y no se modificó producción.
