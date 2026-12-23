@@ -463,6 +463,15 @@ class MainActivity : Activity() {
             return
         }
 
+        // La autorización local es la única que puede habilitar el camino automático.
+        // Si no está activa o la acción no está seleccionada, se conserva la confirmación manual.
+        val policyAction = RemoteCommandPolicy.actionForAutomaticExecution(type, payload)
+        if (policyAction != null && DeviceExecutionPolicyStore(this).allows(policyAction)) {
+            status.text = "Orden autorizada por la política local: ${commandDescription(type, payload)}."
+            approveAndExecuteCommand(deviceId, commandId, leaseToken, type, payload)
+            return
+        }
+
         val description = commandDescription(type, payload)
         AlertDialog.Builder(this)
             .setTitle("Confirmar acción")
