@@ -247,7 +247,7 @@ BEGIN
   END;
   BEGIN
     INSERT INTO private.security_audit_events(owner_id, actor_id, event_type, consent_id, request_id, outcome)
-    VALUES (auth.uid(), auth.uid(), 'consent_granted', :'consent_a'::uuid, gen_random_uuid(), 'success');
+    VALUES (auth.uid(), auth.uid(), 'consent_granted', current_setting('test.consent_a')::uuid, gen_random_uuid(), 'success');
     RAISE EXCEPTION 'direct_audit_insert_was_allowed';
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
@@ -273,7 +273,7 @@ DO $$
 BEGIN
   BEGIN
     PERFORM public.revoke_execution_consent(
-      :'consent_a'::uuid,
+      current_setting('test.consent_a')::uuid,
       'bbbbbbbb-0000-4000-8000-000000000001',
       'owner-b-revoke'
     );
