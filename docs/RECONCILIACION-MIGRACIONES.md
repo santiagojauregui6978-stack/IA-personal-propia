@@ -272,3 +272,12 @@ La tabla `private.task_events` tiene RLS habilitado, pero el estado actual requi
 5. Añadir pruebas que demuestren que el usuario no puede activar autonomía por REST directo, falsificar/borrar eventos de consentimiento, ni afectar tareas de otro propietario; verificar que el worker no reclama tareas deshabilitadas.
 
 **Alcance:** inspección de solo lectura. No se modificaron tablas, funciones, permisos, políticas, tareas, cron ni Edge Functions de Supabase.
+
+
+### Permiso adicional: inserción directa de tareas
+
+La consulta de privilegios y políticas también confirma que `authenticated` tiene `INSERT` sobre `private.tasks` y que existe `tasks_owner_insert`, cuyo `WITH CHECK` solo exige `owner_id = auth.uid()`. La tabla conserva `autonomy_enabled DEFAULT true`.
+
+Esto significa que, a nivel PostgreSQL, un usuario autenticado con acceso de escritura a esa tabla puede insertar una tarea propia directamente, sin pasar por `ia_personal_create_task` ni por la ruta de aplicación. Esa inserción puede heredar `autonomy_enabled=true` y no genera automáticamente el evento `created` que sí agrega la función de creación. La exposición efectiva por REST depende de la configuración de esquemas de PostgREST y no se da por confirmada en esta auditoría; el permiso SQL y la política RLS sí están confirmados.
+
+**Implicación:** cambiar únicamente el default y añadir una RPC de consentimiento no alcanza mientras sigan existiendo caminos de escritura directa. La futura migración debe revisar INSERT/UPDATE/DELETE de `tasks`, además de INSERT/DELETE de `task_events`, y conservar las operaciones legítimas mediante funciones controladas y pruebas de compatibilidad. No se modificaron estos permisos.
