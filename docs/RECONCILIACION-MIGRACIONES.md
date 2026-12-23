@@ -256,9 +256,8 @@ La inspección actual confirma que `ia_personal_create_task`, `ia_personal_list_
 La tabla `private.task_events` tiene RLS habilitado, pero el estado actual requiere distinguir privilegios de tabla y políticas por operación:
 
 - `authenticated` conserva privilegios de tabla `SELECT, INSERT, UPDATE` por la concesión histórica.
-- Hay políticas RLS owner-scoped para SELECT, INSERT y DELETE; no se encontró una política UPDATE para `task_events`. Por tanto, el UPDATE directo queda bloqueado por RLS pese al privilegio de tabla.
-- La política `task_events_owner_delete` sí permite borrar eventos propios.
-- La política de INSERT solo comprueba que `owner_id = auth.uid()`; no restringe `event_type` ni obliga a que el evento corresponda a una transición realizada por una RPC. Un cliente autenticado puede, por tanto, insertar eventos propios con tipos/notas arbitrarios y borrar eventos propios existentes.
+- Hay políticas RLS owner-scoped para SELECT, INSERT y DELETE; no se encontró una política UPDATE para `task_events`. Por tanto, el UPDATE directo queda bloqueado por RLS pese al privilegio de tabla. Aunque existe la política `task_events_owner_delete`, el rol `authenticated` no tiene privilegio SQL `DELETE` sobre la tabla; por eso no puede borrar eventos directamente con ese rol. La política por sí sola no concede el privilegio.
+- La política de INSERT solo comprueba que `owner_id = auth.uid()`; no restringe `event_type` ni obliga a que el evento corresponda a una transición realizada por una RPC. Un cliente autenticado sí puede insertar eventos propios con tipos/notas arbitrarios.
 - La tabla tiene índices de consulta e idempotencia y claves foráneas compuestas que vinculan evento, tarea y propietario; estas restricciones no hacen inmutable el historial.
 
 **Conclusión:** `task_events` no puede considerarse evidencia de consentimiento ni auditoría inviolable en su estado actual. Antes de usarla para probar una habilitación explícita de autonomía, una futura migración debe revisar y restringir INSERT/DELETE directos, reservar la escritura de eventos a RPCs controladas, y probar las rutas existentes que registran creación y cambios de estado. No se debe retirar permisos sin completar esa compatibilidad.
@@ -281,3 +280,36 @@ La consulta de privilegios y políticas también confirma que `authenticated` ti
 Esto significa que, a nivel PostgreSQL, un usuario autenticado con acceso de escritura a esa tabla puede insertar una tarea propia directamente, sin pasar por `ia_personal_create_task` ni por la ruta de aplicación. Esa inserción puede heredar `autonomy_enabled=true` y no genera automáticamente el evento `created` que sí agrega la función de creación. La exposición efectiva por REST depende de la configuración de esquemas de PostgREST y no se da por confirmada en esta auditoría; el permiso SQL y la política RLS sí están confirmados.
 
 **Implicación:** cambiar únicamente el default y añadir una RPC de consentimiento no alcanza mientras sigan existiendo caminos de escritura directa. La futura migración debe revisar INSERT/UPDATE/DELETE de `tasks`, además de INSERT/DELETE de `task_events`, y conservar las operaciones legítimas mediante funciones controladas y pruebas de compatibilidad. No se modificaron estos permisos.
+
+
+## Matriz verificada de privilegios efectivos (2026-12-23)
+
+Consulta directa a `has_table_privilege` para los roles `anon`, `authenticated` y `service_role`:
+
+| Tabla | Rol | SELECT | INSERT | UPDATE | DELETE |
+|---|---|---:|---:|---:|---:|
+| `private.tasks` | anon | no | no | no | no |
+| `private.tasks` | authenticated | sí | sí | sí | no |
+| `private.tasks` | service_role | sí | sí | sí | sí |
+| `private.task_events` | anon | no | no | no | no |
+| `private.task_events` | authenticated | sí | sí | sí | no |
+| `private.task_events` | service_role | sí | sí | sí | sí |
+
+En `tasks`, RLS owner-scoped permite SELECT, INSERT y UPDATE de filas propias; la política UPDATE contiene tanto `USING` como `WITH CHECK` para mantener el propietario. Existe una política DELETE, pero authenticated carece del privilegio de tabla DELETE. En `task_events`, RLS permite SELECT e INSERT de eventos propios; la política UPDATE no existe, por lo que UPDATE queda bloqueado, y aunque hay política DELETE, authenticated carece del privilegio de tabla DELETE.
+
+### Corrección explícita de la auditoría
+
+La frase anterior que afirmaba que el propietario podía borrar eventos propios era incorrecta: confundía la existencia de una política RLS con el privilegio SQL efectivo. Se corrige aquí. El riesgo confirmado para `task_events` es la inserción directa de eventos propios arbitrarios; no el borrado directo. El privilegio UPDATE existe a nivel de tabla, pero RLS lo bloquea al no haber política UPDATE.
+
+## Diseño de corrección por etapas (propuesta, no aplicada)
+
+Para preservar la API actual y no alterar producción de forma abrupta, la corrección futura debe desplegarse en etapas verificables:
+
+1. **Inventario y pruebas de compatibilidad:** identificar cada RPC, Edge Function y ruta que escribe `tasks` o `task_events`; registrar qué columnas actualiza cada una y qué eventos legítimos genera. Incluir creación simple, creación en proyecto, cambios de estado, idempotencia y worker.
+2. **Cierre de escritura directa:** retirar a `authenticated` INSERT/UPDATE directos sobre `tasks` y INSERT sobre `task_events` solo después de que todas las escrituras legítimas pasen por funciones controladas. No retirar SELECT necesario para la interfaz. Mantener service_role para procesos de servidor con secreto y alcance mínimo.
+3. **Funciones controladas:** mantener las funciones actuales de creación/cambio de estado como interfaz pública compatible; sus escrituras internas deben operar con privilegios deliberados. Preferir SECURITY INVOKER donde sea viable. Si una función necesita SECURITY DEFINER, ubicarla en esquema no expuesto cuando sea posible, fijar `search_path = ''`, comprobar `auth.uid()`, validar propietario explícitamente y revocar EXECUTE a PUBLIC/anon.
+4. **Autonomía segura:** cambiar el default para tareas nuevas a `false`; bloquear que el cliente establezca `autonomy_enabled` directamente. Crear una operación específica de consentimiento, con propietario, tarea, decisión, versión de política, fecha y clave idempotente; el servidor valida la identidad y el estado de la tarea. La revocación debe tener efecto inmediato sobre futuras reclamaciones y ser comprobada justo antes de cada paso del worker.
+5. **Auditoría protegida:** permitir la inserción de eventos únicamente a las funciones autorizadas. No tratar una nota o un evento libre como consentimiento. El registro de consentimiento debe tener tipo y payload validados, vínculo con la tarea/propietario y protección contra modificación directa.
+6. **Pruebas antes de desplegar:** demostrar que REST directo no puede insertar tareas, cambiar autonomía ni falsificar eventos; las RPC legítimas siguen funcionando; el usuario no accede a tareas ajenas; las claves idempotentes no se reutilizan con otro contenido; tareas nuevas quedan deshabilitadas; worker no reclama tareas deshabilitadas; pausa/revocación impiden pasos posteriores.
+
+No se propone aún SQL de migración: primero se deben terminar de cotejar todas las rutas y los privilegios de cada función. Esta secuencia es un diseño de implementación, no una autorización para modificar producción.
