@@ -811,3 +811,26 @@ Aunque la Edge Function ya centraliza sus escrituras en RPC, las funciones base 
 - Probar eventos, memoria, propuesta aprobada/rechazada y transiciones de estado sin permitir que el usuario altere columnas de auditoría o del worker.
 
 **Conclusión:** hay un patrón técnico viable que puede mantener los contratos actuales de la API. Todavía no hay migración SQL de aplicación ni prueba de staging; este documento no autoriza cambios en producción.
+
+
+## Revisión de estrategia de privilegios para tareas (2026-12-23)
+
+La revisión de privilegios por columna añade una precisión importante a la propuesta anterior: **no se debe convertir en bloque todas las RPC `SECURITY INVOKER` a `SECURITY DEFINER`**. Supabase advierte que `SECURITY DEFINER` ejecuta con los privilegios del propietario y puede eludir RLS; solo debe usarse cuando sea estrictamente necesario y con controles demostrables. La estrategia debe priorizar permisos mínimos por columna y mantener `SECURITY INVOKER` cuando sea viable.
+
+### Evidencia adicional del catálogo
+
+- `authenticated` tiene actualmente privilegios `INSERT` y `UPDATE` por columna sobre todas las columnas de `private.tasks`, incluida `autonomy_enabled` y los campos internos del worker (`worker_attempts`, `worker_lock_token`, `worker_lock_until`, `worker_steps`, `last_error`, `next_run_at`). Esto confirma que el problema no es solo el permiso amplio de tabla: el rol dispone de acceso efectivo a esas columnas.
+- `authenticated` también tiene `INSERT` y `UPDATE` por columna sobre `private.task_events`. La política RLS de UPDATE sigue sin permitir actualizaciones, por lo que ese privilegio no basta para modificar filas actualmente; aun así, el permiso sobrante debe revisarse.
+- La consulta se limitó a los grants de `authenticated` y `anon`; no demuestra por sí sola qué permisos heredados o concedidos a otros roles podrían existir. La revisión final debe incluir `has_table_privilege` y `has_column_privilege` para los roles efectivos y revisar grants a `PUBLIC`.
+
+### Corrección de la estrategia
+
+1. No aplicar un cambio masivo de `SECURITY INVOKER` a `SECURITY DEFINER`.
+2. Para `tasks`, diseñar una matriz de columnas mínimas por operación y por RPC, incluyendo las escrituras que hacen las funciones actuales. Antes de revocar permisos de tabla, verificar el efecto de sustituirlos por grants de columna: PostgreSQL combina permisos de tabla y columna, por lo que un grant de tabla existente debe retirarse para que la lista por columna sea realmente restrictiva.
+3. No conceder a `authenticated` columnas de autonomía ni campos internos del worker solo para que una RPC invoker pueda escribirlas. Si una operación legítima necesita modificar esos campos, separar esa operación en una función privilegiada muy acotada, con `search_path` vacío, comprobación de `auth.uid()` y propietario, argumentos estrictos, `EXECUTE` revocado a `PUBLIC`/`anon` y pruebas específicas. No convertir otras funciones ni ampliar privilegios por comodidad.
+4. Revisar especialmente `ia_personal_set_task_status`: su variante actual actualiza estado y fechas, pero también limpia `worker_lock_token` y `worker_lock_until`. No retirar esos campos de los permisos ni cambiar la función hasta demostrar con pruebas que la revocación/lease del worker sigue siendo segura. La variante sin `request_id` también debe conservar su contrato mientras haya rutas que la invoquen.
+5. `task_events` debe tratarse como historial: mantener inserción solo a través de caminos owner-scoped validados; eliminar UPDATE directo si se confirma que ningún cliente ni función invoker depende de él. No asumir que RLS por sí sola hace inmutable el historial.
+6. Mantener `autonomy_enabled` con default actual sin modificar por ahora; el cron sigue inactivo. La corrección futura de default a `false` y el consentimiento explícito son una migración separada, revisable y probada, no parte de una revocación improvisada de grants.
+7. Antes de cualquier migración, verificar funciones anidadas, triggers, permisos efectivos, rutas de API y pruebas de regresión con JWT real de al menos dos propietarios. No se ejecutó DDL ni se cambió producción en esta etapa.
+
+**Conclusión revisada:** el camino más seguro es reducir privilegios de forma granular y preservar `SECURITY INVOKER` siempre que sea posible. `SECURITY DEFINER` queda reservado a operaciones internas estrictamente necesarias y aisladas; no es una solución general para evitar errores de permisos.
