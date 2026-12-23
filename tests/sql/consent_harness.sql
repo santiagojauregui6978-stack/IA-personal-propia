@@ -68,7 +68,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION private.test_reject_consent_revoke()
 RETURNS trigger
@@ -82,7 +82,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 CREATE TRIGGER test_reject_audit_insert
 BEFORE INSERT ON private.security_audit_events
@@ -295,7 +295,7 @@ SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
 
 -- If audit insertion fails, the consent row must roll back as well.
 SELECT set_config('test.fail_audit_insert', 'on', false);
-DO $
+DO $$
 BEGIN
   BEGIN
     PERFORM public.grant_execution_consent(
@@ -304,19 +304,19 @@ BEGIN
     );
     RAISE EXCEPTION 'grant_should_have_failed';
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
-    NULL;
+    IF SQLERRM <> 'injected_audit_insert_failure' THEN RAISE; END IF;
   END;
 END;
 $;
 SELECT set_config('test.fail_audit_insert', 'off', false);
-DO $
+DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM private.execution_consents WHERE request_id = 'aaaaaaaa-0000-4000-8000-000000000031')
      OR EXISTS (SELECT 1 FROM private.security_audit_events WHERE request_id = 'aaaaaaaa-0000-4000-8000-000000000031') THEN
     RAISE EXCEPTION 'grant_failure_left_partial_rows';
   END IF;
 END;
-$;
+$$;
 \echo 'PASS: failed grant leaves neither consent nor audit row'
 DO $$
 BEGIN
@@ -418,18 +418,19 @@ SELECT public.grant_execution_consent(
 ) AS device_consent_a \gset
 
 -- If the consent update fails after audit insertion, both changes must roll back.
+SELECT set_config('test.device_consent_a', :'device_consent_a', false);
 SELECT set_config('test.fail_consent_update', 'on', false);
 DO $
 BEGIN
   BEGIN
     PERFORM public.revoke_execution_consent(
-      :'device_consent_a'::uuid,
+      current_setting('test.device_consent_a')::uuid,
       'aaaaaaaa-0000-4000-8000-000000000022',
       'atomic-revoke-failure'
     );
     RAISE EXCEPTION 'revoke_should_have_failed';
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
-    NULL;
+    IF SQLERRM <> 'injected_consent_update_failure' THEN RAISE; END IF;
   END;
 END;
 $;
@@ -438,7 +439,7 @@ DO $
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM private.execution_consents
-    WHERE id = :'device_consent_a'::uuid AND status = 'active' AND revoked_at IS NULL
+    WHERE id = current_setting('test.device_consent_a')::uuid AND status = 'active' AND revoked_at IS NULL
   ) OR EXISTS (
     SELECT 1 FROM private.security_audit_events
     WHERE request_id = 'aaaaaaaa-0000-4000-8000-000000000022'
@@ -446,7 +447,7 @@ BEGIN
     RAISE EXCEPTION 'revoke_failure_left_partial_rows';
   END IF;
 END;
-$;
+$$;
 \echo 'PASS: failed revoke leaves consent active and no audit row'
 
 SELECT public.has_active_execution_consent(
