@@ -242,8 +242,19 @@ BEGIN
     WHERE owner_id = v_owner AND request_id = p_request_id;
     IF v_existing_audit.event_type <> 'consent_revoked'
        OR v_existing_audit.consent_id <> p_consent_id
-       OR v_existing_audit.request_fingerprint <> p_request_fingerprint THEN
+       OR v_existing_audit.request_fingerprint <> p_request_fingerprint
+       OR v_existing_audit.actor_id <> v_owner
+       OR v_existing_audit.outcome <> 'success' THEN
       RAISE EXCEPTION 'idempotency_payload_conflict' USING ERRCODE = '23505';
+    END IF;
+    -- The consent row is already locked above. Recheck the post-wait tuple:
+    -- a concurrent identical revoke must have committed the revoked state.
+    SELECT * INTO v_consent
+    FROM private.execution_consents
+    WHERE id = p_consent_id AND owner_id = v_owner
+    FOR UPDATE;
+    IF NOT FOUND OR v_consent.status <> 'revoked' OR v_consent.revoked_at IS NULL THEN
+      RAISE EXCEPTION 'consent_revocation_audit_invariant_broken' USING ERRCODE = '23514';
     END IF;
     RETURN true;
   END IF;
