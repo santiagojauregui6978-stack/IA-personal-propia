@@ -236,3 +236,14 @@ Se revisaron los archivos completos versionados y las ramas conocidas del reposi
 - Para las ramas Android revisadas, la aplicación complementaria no consume esas tablas.
 - Esta evidencia reduce el riesgo de romper los clientes versionados al restringir DML directo, pero todavía no autoriza retirar grants: quedan pendientes la comprobación de clientes externos/no versionados, la versión exacta del APK instalado y las pruebas de regresión con JWT real en staging.
 - No se retiró ningún grant, no se creó ni ejecutó una migración, no se desplegó ninguna función y no se modificó producción.
+### 11. Cotejo con las Edge Functions desplegadas (solo lectura, 2026-12-23)
+
+Se recuperó el código activo de producción desde Supabase y se comparó con los archivos de la rama main:
+- `ia-personal-web`: versión desplegada 37, `verify_jwt=false`. Su HTML/JavaScript coincide funcionalmente con la versión versionada; las diferencias observadas al final del archivo son encabezados HTTP de respuesta (`content-type`, `content-disposition` y `permissions-policy`). El `delete()` encontrado sigue limitado a IndexedDB/caché local; no se encontró DELETE remoto de las tablas auditadas.
+- `ia-personal-api`: versión desplegada 43, `verify_jwt=false`. El conjunto de RPC llamadas y las rutas de proyectos, tareas, memorias y propuestas coincide con el código versionado en main. No se encontró acceso `supabase.from(...)`, `DELETE FROM` ni una ruta DELETE para proyectos, memorias de proyecto o eventos.
+- Se detectó una diferencia de lógica entre API desplegada y main en la herramienta meteorológica y la selección de localidades (main incluye términos adicionales de clima/amanecer/atardecer y una selección de provincia más estricta). No afecta las rutas ni las RPC de proyectos/memorias/tareas revisadas, pero confirma que main y producción no son idénticos byte por byte.
+- Ambas funciones desplegadas contienen las RPC relevantes identificadas en el código versionado; no apareció una RPC exclusiva de producción para borrar proyectos, memorias de proyecto o eventos.
+
+**Conclusión actualizada:** para las operaciones de proyectos, memorias, tareas y eventos, el código web/API versionado y el desplegado muestran el mismo patrón de acceso mediado por RPC. La diferencia de clima debe mantenerse registrada como deriva de despliegue independiente. Este cotejo no valida clientes externos ni la versión instalada del APK Android.
+
+Consulta de producción estrictamente de lectura: no se invocaron rutas mutantes, no se desplegaron funciones y no se modificaron datos, permisos ni configuración.
