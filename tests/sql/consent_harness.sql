@@ -111,7 +111,11 @@ BEGIN
     FROM private.execution_consents
     WHERE owner_id = v_owner AND request_id = p_request_id
     FOR UPDATE;
-    IF NOT FOUND OR v_existing.request_fingerprint <> p_request_fingerprint THEN
+    IF NOT FOUND OR v_existing.request_fingerprint <> p_request_fingerprint
+       OR v_existing.scope <> p_scope
+       OR v_existing.resource_id IS DISTINCT FROM p_resource_id
+       OR v_existing.actions <> p_actions
+       OR v_existing.valid_until <> p_valid_until THEN
       RAISE EXCEPTION 'idempotency_payload_conflict' USING ERRCODE = '23505';
     END IF;
     RETURN v_existing.id;
@@ -229,13 +233,14 @@ GRANT EXECUTE ON FUNCTION public.revoke_execution_consent(uuid, uuid, text) TO a
 GRANT EXECUTE ON FUNCTION public.has_active_execution_consent(text, uuid, text) TO authenticated;
 
 -- Owner A grants one task-specific permission.
+SELECT now() + interval '1 day' AS grant_expiry \gset
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false);
 SELECT public.grant_execution_consent(
   'task_autonomy',
   '11111111-1111-4111-8111-111111111111',
   ARRAY['plan_task'],
-  now() + interval '1 day',
+  :'grant_expiry'::timestamptz,
   'aaaaaaaa-0000-4000-8000-000000000001',
   'owner-a-grant-v1'
 ) AS consent_a \gset
@@ -245,7 +250,7 @@ SELECT public.grant_execution_consent(
   'task_autonomy',
   '11111111-1111-4111-8111-111111111111',
   ARRAY['plan_task'],
-  now() + interval '1 day',
+  :'grant_expiry'::timestamptz,
   'aaaaaaaa-0000-4000-8000-000000000001',
   'owner-a-grant-v1'
 ) = :'consent_a'::uuid AS retry_same \gset
@@ -255,7 +260,7 @@ BEGIN
   BEGIN
     PERFORM public.grant_execution_consent(
       'task_autonomy', '11111111-1111-4111-8111-111111111111', ARRAY['plan_task'],
-      now() + interval '1 day', 'aaaaaaaa-0000-4000-8000-000000000001', 'different-payload'
+      :'grant_expiry'::timestamptz, 'aaaaaaaa-0000-4000-8000-000000000001', 'different-payload'
     );
     RAISE EXCEPTION 'grant_idempotency_conflict_was_allowed';
   EXCEPTION WHEN SQLSTATE '23505' THEN
