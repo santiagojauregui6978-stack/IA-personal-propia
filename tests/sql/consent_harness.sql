@@ -56,6 +56,42 @@ CREATE TABLE private.security_audit_events (
 REVOKE ALL ON private.execution_consents, private.security_audit_events FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA private FROM PUBLIC, anon, authenticated;
 
+-- Failure-injection triggers prove each RPC is atomic across its two tables.
+CREATE OR REPLACE FUNCTION private.test_reject_audit_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $
+BEGIN
+  IF current_setting('test.fail_audit_insert', true) = 'on' THEN
+    RAISE EXCEPTION 'injected_audit_insert_failure';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+CREATE OR REPLACE FUNCTION private.test_reject_consent_revoke()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $
+BEGIN
+  IF NEW.status = 'revoked'
+     AND current_setting('test.fail_consent_update', true) = 'on' THEN
+    RAISE EXCEPTION 'injected_consent_update_failure';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER test_reject_audit_insert
+BEFORE INSERT ON private.security_audit_events
+FOR EACH ROW EXECUTE FUNCTION private.test_reject_audit_insert();
+
+CREATE TRIGGER test_reject_consent_revoke
+BEFORE UPDATE ON private.execution_consents
+FOR EACH ROW EXECUTE FUNCTION private.test_reject_consent_revoke();
+
 CREATE OR REPLACE FUNCTION public.grant_execution_consent(
   p_scope text,
   p_resource_id uuid,
@@ -256,6 +292,32 @@ GRANT EXECUTE ON FUNCTION public.has_active_execution_consent(text, uuid, text) 
 SELECT now() + interval '1 day' AS grant_expiry \gset
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false);
+
+-- If audit insertion fails, the consent row must roll back as well.
+SELECT set_config('test.fail_audit_insert', 'on', false);
+DO $
+BEGIN
+  BEGIN
+    PERFORM public.grant_execution_consent(
+      'task_autonomy', '44444444-4444-4444-8444-444444444444', ARRAY['plan_task'],
+      now() + interval '1 day', 'aaaaaaaa-0000-4000-8000-000000000031', 'atomic-grant-failure'
+    );
+    RAISE EXCEPTION 'grant_should_have_failed';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    NULL;
+  END;
+END;
+$;
+SELECT set_config('test.fail_audit_insert', 'off', false);
+DO $
+BEGIN
+  IF EXISTS (SELECT 1 FROM private.execution_consents WHERE request_id = 'aaaaaaaa-0000-4000-8000-000000000031')
+     OR EXISTS (SELECT 1 FROM private.security_audit_events WHERE request_id = 'aaaaaaaa-0000-4000-8000-000000000031') THEN
+    RAISE EXCEPTION 'grant_failure_left_partial_rows';
+  END IF;
+END;
+$;
+\echo 'PASS: failed grant leaves neither consent nor audit row'
 DO $$
 BEGIN
   BEGIN
@@ -354,6 +416,38 @@ SELECT public.grant_execution_consent(
   'aaaaaaaa-0000-4000-8000-000000000021',
   'owner-a-device-grant-v1'
 ) AS device_consent_a \gset
+
+-- If the consent update fails after audit insertion, both changes must roll back.
+SELECT set_config('test.fail_consent_update', 'on', false);
+DO $
+BEGIN
+  BEGIN
+    PERFORM public.revoke_execution_consent(
+      :'device_consent_a'::uuid,
+      'aaaaaaaa-0000-4000-8000-000000000022',
+      'atomic-revoke-failure'
+    );
+    RAISE EXCEPTION 'revoke_should_have_failed';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    NULL;
+  END;
+END;
+$;
+SELECT set_config('test.fail_consent_update', 'off', false);
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM private.execution_consents
+    WHERE id = :'device_consent_a'::uuid AND status = 'active' AND revoked_at IS NULL
+  ) OR EXISTS (
+    SELECT 1 FROM private.security_audit_events
+    WHERE request_id = 'aaaaaaaa-0000-4000-8000-000000000022'
+  ) THEN
+    RAISE EXCEPTION 'revoke_failure_left_partial_rows';
+  END IF;
+END;
+$;
+\echo 'PASS: failed revoke leaves consent active and no audit row'
 
 SELECT public.has_active_execution_consent(
   'device_remote_execution', '22222222-2222-4222-8222-222222222222', 'open_camera'
