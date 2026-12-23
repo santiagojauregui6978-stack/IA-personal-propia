@@ -109,3 +109,33 @@ También se cotejó la restricción `private.project_events.project_events_event
 6. No ejecutar `db push`, migraciones, cambios de historial ni SQL correctivo hasta contar con revisión y autorización explícita.
 
 **Estado:** auditoría corregida y ampliada; recuperación de los SQL faltantes y reconciliación pendientes. No se hicieron cambios en Supabase.
+
+## Auditoría de solo lectura de la capa de órdenes del teléfono (2026-12-23)
+
+Se amplió la inspección de catálogos PostgreSQL para las tablas privadas de emparejamiento y ejecución de órdenes, y se recuperaron desde main los SQL locales correspondientes a ocho migraciones de la capa de dispositivos. No se ejecutó ningún SQL de escritura.
+
+### Controles observados en el esquema remoto
+
+- `private.paired_devices`, `private.device_commands`, `private.device_request_nonces`, `private.device_pairing_sessions` y `private.device_enroll_rate_limits` tienen RLS habilitado.
+- En esas cinco tablas, el ACL observado concede privilegios de tabla a `postgres` y `service_role`; no aparecen concesiones a `anon` ni `authenticated`.
+- La consulta a `pg_policies` no devolvió políticas para esas cinco tablas. Esto es consistente con el acceso mediante el rol de servicio y no con acceso directo de usuarios finales a esas tablas.
+- Las funciones RPC de dispositivos inspeccionadas tienen `search_path` vacío, no están marcadas como `SECURITY DEFINER` y el chequeo efectivo de privilegios mostró `EXECUTE` para `service_role`, pero no para `anon` ni `authenticated`.
+- Se observaron las restricciones de integridad para propietario/dispositivo, formato de claves ECDSA P-256, hashes, expiración, estados de órdenes, payload JSON, leases e idempotencia.
+- Los índices de propietario/dispositivo, cola de órdenes, nonce único, expiración, conversación e idempotencia están presentes.
+- No se encontraron triggers de usuario asociados a las cinco tablas de dispositivos consultadas.
+
+### Funciones comparadas con SQL local
+
+Se cotejaron las definiciones remotas con los archivos locales recuperados para las funciones de revocación, creación serializada de sesión de emparejamiento, limitación de altas, consulta de estado de orden y alta de órdenes vinculadas a conversación. Las definiciones actuales observadas corresponden funcionalmente a las implementaciones locales inspeccionadas, incluyendo la cancelación de órdenes pendientes al revocar y la validación estricta de payload/expiración.
+
+La función actual `ia_personal_create_device_pairing_session` elimina las sesiones anteriores del propietario antes de insertar una nueva. Esa implementación coincide con la variante incluida en `20261217150000_add_device_enrollment_rate_limit.sql`; no obstante, el historial remoto registra `serialize_device_pairing_sessions_per_owner` con otra versión (`20261217115904` frente a la local `20261217113000`). La similitud funcional de la definición actual no resuelve por sí sola la divergencia histórica ni demuestra qué SQL exacto se ejecutó en cada versión.
+
+### Límites que permanecen
+
+- Esta inspección no demuestra equivalencia exacta de los 22 archivos con versión distinta.
+- No se recuperaron los 16 SQL remotos faltantes.
+- La consulta de catálogos describe el estado actual, no el orden histórico ni todos los efectos transitorios de las migraciones.
+- No se inspeccionaron aquí las 22 migraciones completas ni todas las funciones, políticas y permisos de memoria/proyectos.
+- No se puede concluir que el historial esté reconciliado ni que sea seguro ejecutar `db push`, `migration repair` o SQL correctivo.
+
+**Resultado de esta etapa:** la capa de órdenes del teléfono presenta controles de aislamiento y permisos coherentes con el diseño de servicio firmado; se identificó evidencia funcional útil para varias migraciones locales, pero la reconciliación histórica global continúa bloqueada. No se modificó Supabase, no se cambió el historial y no se tocó el emparejamiento existente.
