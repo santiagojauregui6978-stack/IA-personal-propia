@@ -628,13 +628,13 @@ SELECT private.lock_active_device_command_consent(
   '22222222-2222-4222-8222-222222222222',
   'open_camera',
   '{}'::jsonb
-) IS NULL AS revoked_device_denied \\gset
-\\if :revoked_device_denied
-\\echo 'PASS: revoked device consent blocks the server-side gate'
-\\else
-\\echo 'FAIL: revoked device consent still passes the server-side gate'
-\\quit 1
-\\endif
+) IS NULL AS revoked_device_denied \gset
+\if :revoked_device_denied
+\echo 'PASS: revoked device consent blocks the server-side gate'
+\else
+\echo 'FAIL: revoked device consent still passes the server-side gate'
+\quit 1
+\endif
 RESET ROLE;
 SET ROLE authenticated;
 
