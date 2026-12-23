@@ -97,3 +97,19 @@ Por lo tanto, la integración necesita cambios coordinados de cliente Android y 
 6. **Pruebas integrales y despliegue separado:** validar primero en un proyecto/entorno de pruebas y en un dispositivo físico. Solo después de revisar migraciones, permisos, costos y resultados se considerará producción.
 
 **Bloqueo actual:** no hay configuración Firebase cliente ni credenciales server-side configuradas, y no existe persistencia/registro de tokens. Hasta resolverlo no se agregan dependencias FCM al APK, no se despliega código backend y no se habilita ejecución automática.
+
+
+## Verificación adicional de configuración Android (2026-12-23)
+
+Se revisó la rama de trabajo Android `android-policy-command-gate`:
+
+- `applicationId` y `namespace`: `com.iapersonal.propia`.
+- `minSdk = 26`, `targetSdk = 35`, `compileSdk = 35`.
+- Plugins Gradle actuales: Android application y Kotlin Android; no está aplicado Google Services.
+- Dependencias actuales: únicamente las tres dependencias de pruebas instrumentadas; no están Firebase Messaging ni WorkManager.
+- El manifiesto declara únicamente permiso `INTERNET`, la actividad principal y consultas de paquetes WhatsApp/Chrome. No declara servicio FCM, permisos de notificaciones ni servicio en primer plano.
+- La búsqueda de código del repositorio no encontró `google-services.json`, `FirebaseMessagingService` ni referencias de Firebase.
+
+El identificador Android exacto que se deberá registrar en Firebase es `com.iapersonal.propia`. No se debe crear un archivo de configuración manual ni sustituirlo por un archivo de ejemplo: debe provenir del proyecto Firebase real y corresponder a ese identificador.
+
+**Decisión:** no agregar todavía plugins ni dependencias. Primero debe resolverse la reconciliación de migraciones pendiente en PR #4 y confirmarse el proyecto Firebase real. Después se podrá crear una rama de implementación basada en la línea Android integrada, con dependencias fijadas y CI instrumentado.
