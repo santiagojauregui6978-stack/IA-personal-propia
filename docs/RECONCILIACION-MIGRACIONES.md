@@ -195,3 +195,12 @@ También se comprobó que las funciones actuales `ia_personal_create_task` y `ia
 **Riesgo y tratamiento propuesto, no aplicado:** antes de activar el cron o ampliar el worker, preparar una migración nueva y revisable que establezca default `false` para tareas futuras, sin modificar masivamente tareas existentes. La habilitación de autonomía deberá ser una operación separada, autenticada y limitada al propietario, con evento de auditoría y pruebas de que el worker no reclama tareas deshabilitadas. No se debe reconstruir ni volver a ejecutar la migración remota faltante; se debe conservar como evidencia histórica y reconciliarla por separado.
 
 **Estado de esta verificación:** solo lectura. No se ejecutó SQL, no se cambió el default, no se modificaron tareas existentes, no se activó el cron y no se desplegó el worker.
+
+
+### Control de escritura directa sobre tareas
+
+Se comprobó además que el rol `authenticated` tiene privilegio de tabla `UPDATE` sobre `private.tasks` y que la política RLS `tasks_owner_update` permite actualizar filas cuyo `owner_id = auth.uid()`. Ese permiso es a nivel de tabla, no limitado a una lista de columnas, por lo que el propietario puede actualizar directamente `autonomy_enabled` sin pasar por una RPC específica de consentimiento ni generar necesariamente un evento de auditoría.
+
+Esto no permite modificar tareas de otro propietario, pero sí significa que una futura RPC de habilitación auditada no sería el único camino de escritura mientras se mantenga el permiso amplio. Antes de exigir activación mediante una operación registrada, habrá que revisar todos los usos legítimos de UPDATE en la aplicación y las RPC `SECURITY INVOKER`; después se podrá restringir el permiso a columnas necesarias y reservar `autonomy_enabled` a una RPC owner-scoped, con evento idempotente y validación de consentimiento. No revocar permisos ahora: hacerlo sin completar el inventario podría romper actualizaciones existentes.
+
+**Resultado:** se añade este punto como requisito de diseño para la migración futura. Solo lectura; no se modificaron ACL, políticas RLS ni funciones.
