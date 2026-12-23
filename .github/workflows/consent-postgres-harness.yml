@@ -31,3 +31,7 @@ jobs:
         run: |
           psql -h 127.0.0.1 -p 5432 -U postgres -d consent_harness \
             -v ON_ERROR_STOP=1 -f tests/sql/consent_harness.sql
+      - name: Run concurrent revocation race test
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/sql/consent_concurrency.sh
