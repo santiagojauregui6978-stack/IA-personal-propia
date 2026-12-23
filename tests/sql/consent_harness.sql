@@ -236,7 +236,7 @@ GRANT EXECUTE ON FUNCTION public.has_active_execution_consent(text, uuid, text) 
 SELECT now() + interval '1 day' AS grant_expiry \gset
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false);
-DO $
+DO $$
 BEGIN
   BEGIN
     PERFORM public.grant_execution_consent(
@@ -263,7 +263,7 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
   END;
 END;
-$;
+$$;
 SELECT public.grant_execution_consent(
   'task_autonomy',
   '11111111-1111-4111-8111-111111111111',
@@ -284,7 +284,7 @@ SELECT public.grant_execution_consent(
 ) = :'consent_a'::uuid AS retry_same \gset
 SELECT set_config('test.consent_a', :'consent_a', false);
 SELECT set_config('test.grant_expiry', :'grant_expiry', false);
-DO $
+DO $$
 BEGIN
   BEGIN
     PERFORM public.grant_execution_consent(
@@ -296,7 +296,7 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$$;
 \if :retry_same
 \echo 'PASS: idempotent retry returns original consent'
 \else
@@ -396,7 +396,7 @@ $$;
 RESET ROLE;
 
 -- Idempotent grant retry must not create a duplicate security audit event.
-DO $
+DO $$
 DECLARE
   v_task_events integer;
   v_device_events integer;
@@ -415,7 +415,7 @@ BEGIN
     RAISE EXCEPTION 'grant_audit_event_count_invalid: task %, device %', v_task_events, v_device_events;
   END IF;
 END;
-$;
+$$;
 \echo 'PASS: each grant has exactly one audit event'
 
 -- Owner B cannot see or revoke A's consent.
@@ -461,7 +461,7 @@ SELECT public.revoke_execution_consent(
   'aaaaaaaa-0000-4000-8000-000000000002',
   'owner-a-revoke-v1'
 );
-DO $
+DO $$
 BEGIN
   BEGIN
     PERFORM public.revoke_execution_consent(
@@ -474,7 +474,7 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$$;
 SELECT public.has_active_execution_consent(
   'task_autonomy', '11111111-1111-4111-8111-111111111111', 'plan_task'
 ) AS revoked_denied \gset
