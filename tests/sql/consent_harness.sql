@@ -309,7 +309,7 @@ RETURNS text
 LANGUAGE sql
 IMMUTABLE
 SET search_path = ''
-AS $
+AS $$
   SELECT CASE
     WHEN p_command_type = 'open_app' AND p_payload = '{"package":"com.whatsapp"}'::jsonb
       THEN 'open_whatsapp'
@@ -321,7 +321,7 @@ AS $
       THEN 'show_alarms'
     ELSE NULL
   END
-$;
+$$;
 
 -- This helper is intended for privileged server-side gates, never direct app access.
 -- FOR SHARE serializes this authorization read against revoke_execution_consent's
@@ -336,7 +336,7 @@ RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 DECLARE
   v_action text := private.device_command_consent_action(p_command_type, p_payload);
   v_consent_id uuid;
@@ -358,7 +358,7 @@ BEGIN
   FOR SHARE;
   RETURN v_consent_id;
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION private.device_command_consent_action(text, jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.lock_active_device_command_consent(uuid, uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
@@ -494,8 +494,10 @@ SELECT public.grant_execution_consent(
   'owner-a-device-grant-v1'
 ) AS device_consent_a \gset
 
+RESET ROLE;
+SET ROLE service_role;
 -- The command-to-consent mapping must be exact and closed.
-DO $
+DO $$
 BEGIN
   IF private.device_command_consent_action('open_app', '{"package":"com.whatsapp"}'::jsonb) <> 'open_whatsapp'
      OR private.device_command_consent_action('open_app', '{"package":"com.android.chrome"}'::jsonb) <> 'open_chrome'
@@ -509,7 +511,7 @@ BEGIN
     RAISE EXCEPTION 'unsupported_or_non_exact_device_command_was_mapped';
   END IF;
 END;
-$;
+$$;
 \echo 'PASS: device command mapping is closed and payload-exact'
 
 SELECT private.lock_active_device_command_consent(
@@ -536,6 +538,9 @@ SELECT private.lock_active_device_command_consent(
 \echo 'FAIL: ungranted action passed device consent gate'
 \quit 1
 \endif
+
+RESET ROLE;
+SET ROLE authenticated;
 
 -- If the consent update fails after audit insertion, both changes must roll back.
 SELECT set_config('test.device_consent_a', :'device_consent_a', false);
