@@ -46,6 +46,7 @@ CREATE TABLE private.security_audit_events (
   event_type text NOT NULL CHECK (event_type IN ('consent_granted', 'consent_revoked')),
   consent_id uuid NOT NULL REFERENCES private.execution_consents(id),
   request_id uuid NOT NULL,
+  request_fingerprint text NOT NULL,
   outcome text NOT NULL CHECK (outcome IN ('success')),
   occurred_at timestamptz NOT NULL DEFAULT now(),
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -98,26 +99,28 @@ BEGIN
   IF p_scope = 'task_autonomy' AND p_resource_id IS NULL THEN
     RAISE EXCEPTION 'task_scope_requires_resource' USING ERRCODE = '22023';
   END IF;
-  SELECT * INTO v_existing
-  FROM private.execution_consents
-  WHERE owner_id = v_owner AND request_id = p_request_id;
-  IF FOUND THEN
-    IF v_existing.request_fingerprint <> p_request_fingerprint THEN
+  INSERT INTO private.execution_consents(
+    owner_id, scope, resource_id, actions, status, valid_until, request_id, request_fingerprint
+  ) VALUES (
+    v_owner, p_scope, p_resource_id, p_actions, 'active', p_valid_until, p_request_id, p_request_fingerprint
+  ) ON CONFLICT (owner_id, request_id) DO NOTHING
+  RETURNING id INTO v_id;
+
+  IF v_id IS NULL THEN
+    SELECT * INTO v_existing
+    FROM private.execution_consents
+    WHERE owner_id = v_owner AND request_id = p_request_id
+    FOR UPDATE;
+    IF NOT FOUND OR v_existing.request_fingerprint <> p_request_fingerprint THEN
       RAISE EXCEPTION 'idempotency_payload_conflict' USING ERRCODE = '23505';
     END IF;
     RETURN v_existing.id;
   END IF;
 
-  INSERT INTO private.execution_consents(
-    owner_id, scope, resource_id, actions, status, valid_until, request_id, request_fingerprint
-  ) VALUES (
-    v_owner, p_scope, p_resource_id, p_actions, 'active', p_valid_until, p_request_id, p_request_fingerprint
-  ) RETURNING id INTO v_id;
-
   INSERT INTO private.security_audit_events(
-    owner_id, actor_id, event_type, consent_id, request_id, outcome, details
+    owner_id, actor_id, event_type, consent_id, request_id, request_fingerprint, outcome, details
   ) VALUES (
-    v_owner, v_owner, 'consent_granted', v_id, p_request_id, 'success',
+    v_owner, v_owner, 'consent_granted', v_id, p_request_id, p_request_fingerprint, 'success',
     jsonb_build_object('scope', p_scope, 'resource_id', p_resource_id, 'actions', p_actions)
   );
   RETURN v_id;
@@ -137,6 +140,8 @@ AS $$
 DECLARE
   v_owner uuid := auth.uid();
   v_consent private.execution_consents%ROWTYPE;
+  v_existing_audit private.security_audit_events%ROWTYPE;
+  v_audit_id bigint;
 BEGIN
   IF v_owner IS NULL THEN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
@@ -144,6 +149,18 @@ BEGIN
   IF p_request_id IS NULL OR coalesce(length(p_request_fingerprint), 0) NOT BETWEEN 1 AND 128 THEN
     RAISE EXCEPTION 'invalid_idempotency' USING ERRCODE = '22023';
   END IF;
+  SELECT * INTO v_existing_audit
+  FROM private.security_audit_events
+  WHERE owner_id = v_owner AND request_id = p_request_id;
+  IF FOUND THEN
+    IF v_existing_audit.event_type <> 'consent_revoked'
+       OR v_existing_audit.consent_id <> p_consent_id
+       OR v_existing_audit.request_fingerprint <> p_request_fingerprint THEN
+      RAISE EXCEPTION 'idempotency_payload_conflict' USING ERRCODE = '23505';
+    END IF;
+    RETURN true;
+  END IF;
+
   SELECT * INTO v_consent
   FROM private.execution_consents
   WHERE id = p_consent_id AND owner_id = v_owner
@@ -151,18 +168,31 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'consent_not_found' USING ERRCODE = 'P0002';
   END IF;
-  IF v_consent.status = 'revoked' THEN
-    RETURN true;
-  END IF;
-  UPDATE private.execution_consents
-  SET status = 'revoked', revoked_at = now()
-  WHERE id = p_consent_id AND owner_id = v_owner;
 
   INSERT INTO private.security_audit_events(
-    owner_id, actor_id, event_type, consent_id, request_id, outcome, details
+    owner_id, actor_id, event_type, consent_id, request_id, request_fingerprint, outcome, details
   ) VALUES (
-    v_owner, v_owner, 'consent_revoked', p_consent_id, p_request_id, 'success', '{}'::jsonb
-  );
+    v_owner, v_owner, 'consent_revoked', p_consent_id, p_request_id, p_request_fingerprint, 'success', '{}'::jsonb
+  ) ON CONFLICT (owner_id, request_id) DO NOTHING
+  RETURNING id INTO v_audit_id;
+
+  IF v_audit_id IS NULL THEN
+    SELECT * INTO v_existing_audit
+    FROM private.security_audit_events
+    WHERE owner_id = v_owner AND request_id = p_request_id;
+    IF v_existing_audit.event_type <> 'consent_revoked'
+       OR v_existing_audit.consent_id <> p_consent_id
+       OR v_existing_audit.request_fingerprint <> p_request_fingerprint THEN
+      RAISE EXCEPTION 'idempotency_payload_conflict' USING ERRCODE = '23505';
+    END IF;
+    RETURN true;
+  END IF;
+
+  IF v_consent.status <> 'revoked' THEN
+    UPDATE private.execution_consents
+    SET status = 'revoked', revoked_at = now()
+    WHERE id = p_consent_id AND owner_id = v_owner;
+  END IF;
   RETURN true;
 END;
 $$;
