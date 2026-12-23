@@ -19,7 +19,7 @@ $$;
 
 GRANT USAGE ON SCHEMA auth TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
-GRANT USAGE ON SCHEMA private TO authenticated;
+GRANT USAGE ON SCHEMA private TO authenticated, service_role;
 
 CREATE TABLE private.execution_consents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
