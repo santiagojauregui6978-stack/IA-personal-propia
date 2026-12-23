@@ -339,3 +339,30 @@ La implementación futura debe elegir y probar una estrategia completa:
 En ambos casos, las funciones privilegiadas deben tener `search_path = ''`, revocar EXECUTE a PUBLIC/anon, comprobar identidad y propietario, validar transiciones y payload, y conservar idempotencia. La API/Edge Function debe seguir llamando a una interfaz estable. El worker debe continuar siendo la única ruta de servidor para sus operaciones y seguir limitado a service_role.
 
 No se aplicaron cambios de permisos ni definiciones. La estrategia exacta se decidirá después de cotejar las rutas de llamada en la API activa y añadir pruebas de regresión.
+
+
+## Verificación de rutas reales de la Edge Function activa (ia-personal-api v43)
+
+Se revisó el código activo, no solo la documentación:
+- `GET /tasks` llama a `ia_personal_list_tasks`.
+- `POST /tasks` llama a `ia_personal_create_task_idempotent` cuando recibe `request_id`; si no, llama a `ia_personal_create_task`.
+- `POST /tasks/{id}/status` llama a la sobrecarga de `ia_personal_set_task_status` con `p_request_id` opcional.
+- `GET /projects/{id}/tasks` llama a `ia_personal_list_project_tasks`.
+- `POST /projects/{id}/tasks` llama a `ia_personal_create_project_task_idempotent` con `request_id`; si no, llama a `ia_personal_create_project_task`.
+- Las herramientas internas del chat de proyecto llaman a `ia_personal_create_project_task_idempotent` y a la sobrecarga idempotente de `ia_personal_set_task_status`.
+
+Ninguna de esas rutas incluye un parámetro de autonomía ni una operación de consentimiento. La interfaz de la API ya prefiere claves idempotentes cuando el cliente las envía, pero conserva llamadas no idempotentes cuando no hay `request_id`; cualquier endurecimiento debe preservar compatibilidad o actualizar conjuntamente todos los clientes.
+
+## Resultado de Security Advisor de Supabase (2026-12-23)
+
+El asesor de seguridad devolvió cuatro advertencias para funciones `SECURITY DEFINER` ejecutables por authenticated:
+- `ia_personal_create_conversation_idempotent`
+- `ia_personal_create_project_idempotent`
+- `ia_personal_create_project_task_idempotent`
+- `ia_personal_create_task_idempotent`
+
+Las dos funciones de creación de tareas ya inspeccionadas comprueban `auth.uid()`, fijan `search_path = ''`, vinculan la clave idempotente al propietario y rechazan la reutilización con payload distinto. La advertencia del asesor es de exposición/privilegio: no demuestra por sí sola una vulnerabilidad explotable, pero obliga a revisar el uso deliberado de SECURITY DEFINER y los grants. No se revocó EXECUTE porque las rutas activas dependen de esos wrappers.
+
+El asesor también señaló siete tablas privadas con RLS habilitado y sin políticas, coherentes con el patrón de acceso restringido a service_role observado para tablas de idempotencia, rate limit y dispositivos; y una advertencia separada por la extensión pg_net en public. Además señaló que la protección de contraseñas filtradas está desactivada. Estos hallazgos no se modificaron y quedan fuera de la corrección acotada de tareas.
+
+La verificación del asesor fue de solo lectura; no se aplicó ninguna recomendación ni se alteró configuración de Auth.
