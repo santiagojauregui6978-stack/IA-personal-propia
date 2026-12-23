@@ -78,7 +78,7 @@ BEGIN
   IF v_owner IS NULL THEN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
   END IF;
-  IF p_scope NOT IN ('task_autonomy', 'device_remote_execution') THEN
+  IF p_scope IS NULL OR p_scope NOT IN ('task_autonomy', 'device_remote_execution') THEN
     RAISE EXCEPTION 'invalid_consent_scope' USING ERRCODE = '22023';
   END IF;
   IF p_request_id IS NULL OR coalesce(length(p_request_fingerprint), 0) NOT BETWEEN 1 AND 128 THEN
@@ -92,12 +92,12 @@ BEGIN
     ELSE ARRAY['open_whatsapp', 'open_chrome', 'open_camera', 'show_alarms']
   END;
   IF p_actions IS NULL OR cardinality(p_actions) < 1 OR cardinality(p_actions) > 12
-     OR EXISTS (SELECT 1 FROM unnest(p_actions) a WHERE NOT (a = ANY(v_allowed)))
+     OR EXISTS (SELECT 1 FROM unnest(p_actions) a WHERE a IS NULL OR NOT (a = ANY(v_allowed)))
      OR cardinality(ARRAY(SELECT DISTINCT unnest(p_actions))) <> cardinality(p_actions) THEN
     RAISE EXCEPTION 'invalid_consent_actions' USING ERRCODE = '22023';
   END IF;
-  IF p_scope = 'task_autonomy' AND p_resource_id IS NULL THEN
-    RAISE EXCEPTION 'task_scope_requires_resource' USING ERRCODE = '22023';
+  IF p_resource_id IS NULL THEN
+    RAISE EXCEPTION 'consent_scope_requires_resource' USING ERRCODE = '22023';
   END IF;
   INSERT INTO private.execution_consents(
     owner_id, scope, resource_id, actions, status, valid_until, request_id, request_fingerprint
