@@ -162,3 +162,48 @@ Authenticated tiene DELETE efectivo sobre `private.projects` y `private.project_
 Este comportamiento aumenta la prioridad de retirar el DELETE directo del cliente después de introducir operaciones explícitas y probadas de archivo/borrado. No se debe quitar el privilegio antes de identificar las funciones y pantallas que dependen de él. Tampoco se debe sustituir por un borrado lógico sin decidir primero la política de retención y recuperación.
 
 No se ejecutó ningún DELETE ni se modificó ninguna relación. El hallazgo procede exclusivamente de la inspección de claves foráneas y privilegios efectivos.
+
+
+## 9. Contraste con las rutas activas de la API y operaciones de archivo
+
+Fecha: 2026-12-23. Se recuperó la versión activa 43 de la Edge Function `ia-personal-api` (solo lectura) y se contrastó con las funciones SQL activas.
+
+### 9.1 Rutas de proyecto expuestas por la API
+
+La versión activa expone:
+- `GET /projects` y `POST /projects`.
+- `GET /projects/{id}/context`.
+- `GET /projects/{id}/tasks` y `POST /projects/{id}/tasks`.
+- `POST /projects/{id}/plan`.
+- `POST /projects/{id}/memory`.
+- `POST /projects/{id}/memory/{memory_id}/verify`.
+- `POST /projects/{id}/events`.
+
+No se encontró una ruta `DELETE` para proyectos, entradas de memoria de proyecto o eventos. La función no contiene una llamada directa `.delete()` del cliente Supabase. Las operaciones de escritura expuestas llaman RPC; esto no prueba que no existan clientes externos o APKs/versiones antiguas.
+
+### 9.2 Operaciones de archivo disponibles
+
+Se encontró `public.ia_personal_archive_memory(uuid)` para memorias globales:
+- SECURITY INVOKER, `search_path = ''`, EXECUTE para authenticated.
+- Comprueba `auth.uid()`, bloquea la fila del propietario con `FOR UPDATE`, y establece `archived_at`/ `updated_at`.
+- Es idempotente si ya estaba archivada.
+- No borra físicamente la memoria.
+
+No se encontró una función equivalente para archivar/borrar proyectos, entradas de memoria de proyecto o eventos de proyecto en el conjunto de funciones inspeccionado. Esto debe cotejarse con cualquier cliente no versionado antes de cambiar grants.
+
+### 9.3 Consecuencia práctica
+
+Hay una oportunidad para reducir riesgo con una migración posterior, pero no debe aplicarse todavía:
+- Para `projects` y `project_memory_entries`, evaluar retirar DELETE directo a authenticated cuando se haya verificado que ningún cliente legítimo lo usa. Como la API activa no ofrece esas rutas, no se observó una dependencia de esa API; falta descartar clientes externos/no versionados.
+- Para `project_events`, el borrado directo permite alterar el historial; definir primero una política de retención. La opción preferible para eventos de auditoría es no exponer borrado al cliente y conservarlos mediante funciones controladas.
+- Para archivo de proyectos y memorias de proyecto, diseñar operaciones explícitas, idempotentes y owner-scoped, con política clara de retención y restauración. No convertir borrado físico en archivo lógico automáticamente sin acordar su semántica.
+- Las claves foráneas CASCADE hacen especialmente importante decidir si un proyecto puede eliminarse físicamente: tal operación también elimina tareas, memorias y eventos dependientes.
+
+### 9.4 Estado de la comprobación
+
+- Se inspeccionó el código activo de la Edge Function versión 43 y definiciones SQL de funciones con nombres relacionados a proyectos, memorias y tareas.
+- No se ejecutaron llamadas REST de escritura, DELETE, DDL, migraciones ni cambios en producción.
+- No se verificaron clientes externos/no versionados ni todas las versiones históricas de la API.
+- No se modificaron grants, RLS, funciones, triggers, datos, cron, worker, APK ni pairing.
+
+**Conclusión:** el API versionado observado ya centraliza las escrituras de proyecto en RPC y no expone borrado para proyectos/memorias de proyecto/eventos. El siguiente paso es comprobar todos los clientes reales y diseñar la política de archivo/retención antes de revocar DELETE o alterar funciones.
