@@ -594,6 +594,7 @@ El PR #13 incorpora casos sintéticos para comprobar:
 - El consentimiento de dispositivo solo autoriza el UUID de dispositivo exacto.
 - Una acción ausente de la lista concedida se rechaza.
 - Se corrigió además el uso de una variable de `psql` dentro de un bloque `DO`: el valor se transfiere antes a una variable de sesión y el bloque PL/pgSQL lo lee mediante `current_setting`.
+- Se corrigieron los delimitadores de los bloques PL/pgSQL a `DO $ ... $;` y se añadió una aserción para comprobar que el reintento idempotente no duplica el evento de auditoría de concesión.
 
 Estas comprobaciones son revisión estática del archivo SQL hasta que el arnés se ejecute en PostgreSQL efímero. No prueban todavía JWT/Auth/RLS reales, el worker desplegado ni la integración Android.
 
