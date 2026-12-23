@@ -563,3 +563,25 @@ En particular, el consentimiento de autonomía no debe depender de una columna m
 - Confirmar que los eventos de proyecto no se pueden borrar o falsificar por DML directo una vez que las funciones controladas cubran los casos legítimos.
 
 **Estado:** inventario y análisis de solo lectura. No se ejecutó SQL de escritura, no se cambiaron funciones, permisos, tablas ni políticas; el cron del worker permanece inactivo.
+
+
+## Matriz de privilegios por columna (2026-12-23)
+
+Se consultó `has_column_privilege` para todas las columnas de `private.tasks`, `task_events`, `project_events`, `project_memory_entries` y `projects`. La consulta fue de solo lectura.
+
+El resultado muestra que authenticated tiene SELECT e INSERT en todas las columnas de las cinco tablas consultadas; también tiene UPDATE en todas las columnas de `tasks`, `task_events`, `project_memory_entries` y `projects`. En `project_events` no tiene UPDATE. Esto confirma que los permisos actuales son amplios a nivel de tabla y no una lista reducida de columnas.
+
+### Consecuencias concretas
+
+- En `tasks`, authenticated puede insertar y actualizar directamente `autonomy_enabled`, además de campos internos del worker como `worker_lock_token`, `worker_lock_until`, `worker_attempts`, `worker_steps`, `next_run_at` y `last_error`. La política RLS limita filas al propietario, pero no restringe columnas. Esto permite alterar la elegibilidad y el estado interno de ejecución sin pasar por una RPC de consentimiento.
+- En `task_events`, authenticated puede insertar y actualizar todas las columnas a nivel de privilegio; RLS sin política UPDATE bloquea la actualización directa actual, pero INSERT owner-scoped sigue permitiendo eventos arbitrarios.
+- En `project_memory_entries` y `projects`, authenticated tiene INSERT/UPDATE para todas las columnas, sujeto a sus políticas RLS. No debe asumirse que la validación de las RPC es el único camino de escritura.
+- En `project_events`, authenticated puede insertar todas las columnas y tiene DELETE de filas propias según la política observada; el historial no es inmutable.
+
+### Requisito para la futura migración
+
+No basta con conceder permisos de columna adicionales mientras permanezca el grant de tabla: los privilegios de tabla siguen habilitando todas las columnas. Si se elige una estrategia de privilegios por columna, primero habrá que revocar el grant amplio correspondiente y después conceder únicamente las columnas imprescindibles para cada operación, verificando que las funciones invoker activas sigan funcionando. Para las tablas cuyo historial o campos internos deban protegerse, será necesario mover las escrituras legítimas a RPC controladas antes de retirar INSERT/UPDATE/DELETE directos.
+
+En particular, la futura migración deberá impedir que authenticated inserte o actualice `autonomy_enabled` y los campos internos del worker directamente; impedir DML arbitrario sobre eventos; y conservar las operaciones de proyecto/memoria a través de entradas controladas con validación owner-scoped. No se aplicó ningún cambio de grants.
+
+**Estado:** solo lectura y documentación. No se modificaron permisos, políticas, funciones, datos ni configuración del worker.
