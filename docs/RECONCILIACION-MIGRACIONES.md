@@ -170,3 +170,10 @@ Se consultó `cron.job`: el trabajo `ia-personal-worker` existe, pero su campo `
 - No se realizaron pruebas de aislamiento con usuarios reales ni cambios en Supabase.
 
 **Resultado:** el aislamiento RLS por propietario está presente en las tablas inspeccionadas y las funciones privilegiadas revisadas tienen restricciones relevantes. Se identificó un punto que debe resolverse antes de activar cualquier worker: `autonomy_enabled` está en `true` por defecto aunque el cron observado está actualmente inactivo. No se hicieron cambios en producción.
+### Inspección adicional de la Edge Function del worker
+
+Se recuperó el código activo de `ia-personal-worker` (versión 2, `verify_jwt=false`) sin modificarlo. La función exige un secreto propio validado mediante `ia_personal_worker_validate_secret()` antes de reclamar una tarea; esa RPC y `ia_personal_worker_finish_step()` solo conceden EXECUTE a `service_role`, no a `anon` ni a `authenticated`.
+
+El código del worker usa Groq para producir un paso de planificación y su instrucción de sistema prohíbe explícitamente acciones externas (mensajes, compras, publicaciones o modificaciones de sistemas externos); limita el resultado a `continue`, `completed` o `needs_owner`. El cierre del paso requiere el `worker_lock_token` y un lease vigente, y pausa la tarea cuando necesita al propietario. Esto reduce el alcance del worker actual a trabajo interno de análisis/planificación, no a ejecución de acciones externas.
+
+El worker no obstante reclama tareas automáticamente si `autonomy_enabled=true`; la instrucción del modelo no sustituye el consentimiento ni garantiza por sí sola una política de autorización. El cron sigue observado como inactivo. Por eso permanece la recomendación de cambiar el valor predeterminado a falso y habilitar cada tarea explícitamente antes de activar el cron. También debe revisarse cualquier cambio futuro que agregue herramientas o acciones externas al worker.
