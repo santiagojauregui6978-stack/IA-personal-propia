@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { selectRecentProjectConversationCandidates } from "./project-scope.mjs";
 
 function validUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -80,10 +81,16 @@ async function maybeUpdateConversationSummary(
   groqKey: string,
   model: string,
   conversationId: string,
+  projectId: string | null,
 ): Promise<boolean> {
-  const { data: input, error } = await supabase.rpc("ia_personal_get_conversation_summary_input", {
-    p_conversation_id: conversationId,
-  });
+  const { data: input, error } = projectId
+    ? await supabase.rpc("ia_personal_get_project_conversation_summary_input", {
+        p_conversation_id: conversationId,
+        p_expected_project_id: projectId,
+      })
+    : await supabase.rpc("ia_personal_get_conversation_summary_input", {
+        p_conversation_id: conversationId,
+      });
   if (error || !input) return false;
   const messageCount = Number(input.message_count ?? 0);
   const summarizedCount = Number(input.summary_message_count ?? 0);
@@ -333,7 +340,13 @@ Deno.serve(async (req: Request) => {
 
     const parts = path.split("/").filter(Boolean);
     if (parts.length === 3 && parts[0] === "conversations" && parts[2] === "summary" && validUuid(parts[1]) && req.method === "GET") {
-      const { data, error } = await supabase.rpc("ia_personal_get_conversation_summary_input", { p_conversation_id: parts[1] });
+      const expectedProjectId = new URL(req.url).searchParams.get("project_id");
+      if (expectedProjectId !== null && !validUuid(expectedProjectId)) return reply(400, { error: "invalid_project_id" });
+      const { data, error } = expectedProjectId
+        ? await supabase.rpc("ia_personal_get_project_conversation_summary_input", {
+            p_conversation_id: parts[1], p_expected_project_id: expectedProjectId,
+          })
+        : await supabase.rpc("ia_personal_get_conversation_summary_input", { p_conversation_id: parts[1] });
       if (error) return reply(400, { error: "request_failed", detail: error.message });
       return reply(200, { summary: data?.summary ?? "", summary_message_count: data?.summary_message_count ?? 0, message_count: data?.message_count ?? 0 });
     }
@@ -428,15 +441,13 @@ Deno.serve(async (req: Request) => {
       if (project && typeof project.id === "string") {
         const { data: conversations, error: conversationsError } = await supabase.rpc("ia_personal_list_conversations");
         if (!conversationsError && Array.isArray(conversations)) {
-          const candidates = conversations
-            .filter((conversation: any) =>
-              conversation.project_id === project.id && conversation.id !== parts[1]
-            )
-            .slice(0, 3);
+          const candidates = selectRecentProjectConversationCandidates(
+            conversations, project.id, parts[1]
+          );
           const summaries = await Promise.all(candidates.map(async (conversation: any) => {
             const { data: summaryInput, error: summaryError } = await supabase.rpc(
-              "ia_personal_get_conversation_summary_input",
-              { p_conversation_id: conversation.id }
+              "ia_personal_get_project_conversation_summary_input",
+              { p_conversation_id: conversation.id, p_expected_project_id: project.id }
             );
             if (summaryError || typeof summaryInput?.summary !== "string" || summaryInput.summary.trim().length < 30) {
               return null;
@@ -715,7 +726,7 @@ Deno.serve(async (req: Request) => {
         ? await proposeMemories(supabase, groqKey, model, parts[1], Boolean(project?.id), lastUserText).catch(() => 0)
         : 0;
       const summaryUpdated = Deno.env.get("IA_ENABLE_AUTOMATIC_SUMMARIES") === "true"
-        ? await maybeUpdateConversationSummary(supabase, groqKey, model, parts[1]).catch(() => false)
+        ? await maybeUpdateConversationSummary(supabase, groqKey, model, parts[1], typeof project?.id === "string" ? project.id : null).catch(() => false)
         : false;
       return reply(200, { reply: answer, model, message: saved?.[0] ?? null, memory_proposals_created: memoryProposalsCreated, summary_updated: summaryUpdated });
     }
