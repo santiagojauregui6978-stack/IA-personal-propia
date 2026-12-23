@@ -614,5 +614,18 @@ Los reintentos también verifican invariantes:
 
 Todo lo anterior sigue siendo un arnés sintético sin ejecución real. La atomicidad de una llamada RPC se apoya en la transacción PostgreSQL que envuelve la función; la prueba de fallos debe ejecutarse en PostgreSQL antes de aprobar el diseño.
 
+### 18.7 Revocaciones concurrentes e idempotencia bajo bloqueo
+
+El arnés amplía la prueba a dos conexiones PostgreSQL independientes que intentan revocar simultáneamente el mismo consentimiento con el mismo request_id y la misma huella:
+- La primera transacción obtiene el bloqueo de fila y se demora deliberadamente durante la actualización.
+- La segunda conexión llega mientras la primera mantiene el bloqueo.
+- Ambas llamadas deben terminar correctamente; el consentimiento debe quedar revocado y debe existir exactamente un evento de auditoría para esa clave.
+- La ruta de conflicto posterior al bloqueo valida actor, resultado, consentimiento y estado revocado antes de aceptar el reintento.
+
+La prueba se ejecuta en el servicio PostgreSQL efímero del workflow manual del PR #13. No se ejecutó todavía: el workflow permanece manual y no se inició para evitar consumo de minutos sin autorización.
+
+**Límite importante:** esta prueba demuestra serialización de dos revocaciones idénticas en PostgreSQL; no demuestra aún que dos órdenes Android simultáneas, un claim del worker o un efecto externo queden cancelados en una carrera real. El worker sigue inactivo y la recepción Android en segundo plano no está implementada. Antes de habilitar cualquiera de ellos será necesario integrar y probar el gate de consentimiento en el claim y una comprobación final antes del efecto, con política local Android como autoridad independiente.
+
+
 
 **Estado:** contrato documentado y pruebas sintéticas añadidas al PR #13. No se creó ni modificó ninguna tabla, RPC, migración, política, grant, Edge Function, worker, cron, APK, emparejamiento o dato de producción. No se inició GitHub Actions ni se generó gasto.
