@@ -1,0 +1,41 @@
+name: Isolated consent PostgreSQL harness
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  consent-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: consent_harness
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d consent_harness"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run isolated consent tests
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -p 5432 -U postgres -d consent_harness \
+            -v ON_ERROR_STOP=1 -f tests/sql/consent_harness.sql
+      - name: Run concurrent revocation race test
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/sql/consent_concurrency.sh
+      - name: Run final device authorization versus revocation race test
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/sql/consent_device_gate_race.sh
