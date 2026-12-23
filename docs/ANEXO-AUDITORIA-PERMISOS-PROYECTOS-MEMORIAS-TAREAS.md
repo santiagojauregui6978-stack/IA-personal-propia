@@ -321,3 +321,68 @@ F. Solo después de revisión y aprobación explícita, planificar despliegue a 
 **Bloqueo actual:** no hay staging disponible; por ello no se ejecutaron requests REST de prueba, no se crearon usuarios de prueba y no se cambió ningún permiso. No se ejecutó DDL/DML, no se desplegó, no se tocó el cron ni el worker. El default actual de autonomía permanece sin cambios y el cron sigue inactivo.
 
 **Conclusión:** la auditoría de grants ya identifica con precisión la superficie de escritura directa y los campos internos expuestos a authenticated. El siguiente paso no es aplicar REVOKE sobre producción: es disponer de staging real y validar allí las RPC de compatibilidad con JWT real.
+
+### 14. Inventario individual de RPC escritoras y dependencias de privilegios (2026-12-23)
+
+Se recuperaron las definiciones activas completas desde `pg_get_functiondef` y se cotejaron `prosecdef`, `search_path` y EXECUTE efectivo para `authenticated` y `anon`. La clasificación siguiente describe funciones presentes en producción; no constituye una propuesta de ejecutar cambios sobre ellas.
+
+**14.1 RPC de dominio SECURITY INVOKER ejecutables por authenticated**
+Todas las funciones siguientes tienen `search_path = ''`, comprueban `auth.uid()` y/o el propietario de los registros según su operación. Al ser INVOKER, sus escrituras dependen de los grants efectivos del rol que realiza la llamada.
+
+| Función / firma | Escrituras principales | Control relevante / dependencia |
+|---|---|---|
+| `ia_personal_create_project(text,text,text)` | INSERT projects | Asigna owner desde auth.uid; valida slug/nombre/descripción. |
+| `ia_personal_update_project_plan(uuid,text,text)` | UPDATE projects; INSERT project_events | Owner-scoped; variante sin request_id no es idempotente. |
+| `ia_personal_update_project_plan(uuid,text,text,uuid)` | UPDATE projects; INSERT project_events | Bloqueo de fila y validación de request_id/payload. |
+| `ia_personal_add_project_memory(...)` | INSERT project_memory_entries; INSERT project_events | Owner/project check, límites y deduplicación; variante base. |
+| `ia_personal_create_project_memory_proposals(uuid,jsonb)` | INSERT project_memory_entries; INSERT project_events | Deriva proyecto de conversación propia; limita y valida propuestas. |
+| `ia_personal_set_project_memory_verification(uuid,text)` | UPDATE project_memory_entries; INSERT project_events | Owner-scoped y allowlist; variante sin request_id. |
+| `ia_personal_set_project_memory_verification(uuid,text,uuid)` | UPDATE project_memory_entries; INSERT project_events | Bloquea fila y comprueba evento/request_id para idempotencia. |
+| `ia_personal_log_project_event(...)` (dos sobrecargas) | INSERT project_events | Owner/proyecto y tipos permitidos; una variante acepta request_id. |
+| `ia_personal_create_task(...)` | INSERT tasks; INSERT task_events | Asigna owner desde auth.uid; crea evento dentro de la misma transacción. |
+| `ia_personal_create_project_task(...)` | INSERT tasks; INSERT task_events; INSERT project_events | Verifica proyecto activo del propietario. |
+| `ia_personal_set_task_status(...)` (dos sobrecargas) | UPDATE tasks; INSERT task_events; INSERT project_events opcional | Owner-scoped, control de transición y bloqueo; variante con request_id es idempotente. |
+| `ia_personal_archive_memory(uuid)` | UPDATE memories | Owner-scoped, FOR UPDATE e idempotente al archivar. |
+| `ia_personal_create_memory_proposals(uuid,jsonb)` | INSERT memory_proposals | Comprueba conversación propia, limita a tres propuestas y deduplica. |
+| `ia_personal_decide_memory_proposal(uuid,text)` | UPDATE memory_proposals; INSERT memories si aprueba | Owner-scoped, bloquea fila, limita decisión y es idempotente para misma decisión. |
+
+La consulta de catálogo confirmó EXECUTE para authenticated y no para anon en estas funciones. Los cuerpos revisados no aceptan un owner_id como autoridad: obtienen la identidad mediante auth.uid() y validan pertenencia. Esto es positivo, pero no elimina el riesgo de DML directo descrito en secciones anteriores.
+
+**14.2 Wrappers SECURITY DEFINER existentes**
+Se recuperaron cuatro wrappers idempotentes de usuario:
+- `ia_personal_create_conversation_idempotent(uuid,text,uuid)`
+- `ia_personal_create_project_idempotent(uuid,text,text,text)`
+- `ia_personal_create_project_task_idempotent(uuid,uuid,text,text,smallint,timestamp with time zone)`
+- `ia_personal_create_task_idempotent(uuid,text,text,smallint,timestamp with time zone)`
+
+Los cuatro tienen `search_path = ''`, EXECUTE para authenticated y no para anon; exigen auth.uid() y request_id, vinculan la clave al tipo de operación y payload, bloquean la fila de idempotencia y guardan la respuesta. Los wrappers de proyecto/tareas llaman a funciones base SECURITY INVOKER. En una llamada anidada, el contexto efectivo de privilegios sigue siendo el del SECURITY DEFINER externo, mientras auth.uid() continúa representando al usuario JWT; por eso estas rutas pueden funcionar sin conceder al cliente los mismos privilegios que necesita una llamada directa a la función base. Este comportamiento debe verificarse con JWT real en staging antes de apoyarse en él para retirar grants.
+
+**14.3 Funciones internas del worker**
+- `ia_personal_worker_claim_task()`: SECURITY DEFINER, search_path vacío, no ejecutable por authenticated/anon; reclama una tarea elegible y actualiza estado/lease.
+- `ia_personal_worker_finish_step(...)`: SECURITY DEFINER, search_path vacío, no ejecutable por authenticated/anon; valida lock token/lease, actualiza tarea y agrega task_event.
+- `ia_personal_worker_validate_secret(text)`: SECURITY DEFINER, search_path vacío, no ejecutable por authenticated/anon; compara candidato con secreto guardado en Vault.
+Estas funciones deben permanecer separadas de la interfaz de usuario. La revisión de grants no autoriza habilitar el cron ni ampliar el worker.
+
+**14.4 Dependencias que impiden un REVOKE inmediato**
+- Las RPC INVOKER de dominio escriben en varias tablas en una sola transacción. Retirar INSERT/UPDATE de una tabla puede romper también el evento asociado, aunque el cambio principal esté permitido.
+- Los wrappers idempotentes solo cubren algunas operaciones de creación. Varias rutas activas siguen usando sobrecargas base sin request_id; no se puede asumir que todos los flujos están protegidos por wrappers.
+- Las operaciones de memoria/propuestas y memoria de proyecto carecen de wrapper idempotente general equivalente para todas sus variantes.
+- Las operaciones de evento genérico no deben convertirse en un canal libre de inserción una vez que se proteja la tabla: deben conservar allowlists y comprobar el recurso propietario.
+- Los permisos amplios actuales también permiten DML directo sobre columnas internas, de modo que proteger únicamente las RPC no elimina la superficie de acceso directo.
+
+**14.5 Estrategia refinada por operación**
+1. Mantener temporalmente las funciones base INVOKER y sus firmas actuales mientras se diseñan entradas RPC controladas y compatibilidad para cada ruta.
+2. Para cada operación, decidir si la entrada pública debe ser INVOKER con grants de columna mínimos o una función privilegiada pequeña. No convertir todas las funciones a DEFINER en bloque.
+3. Cuando se requiera DEFINER, exigir auth.uid() no nulo, owner checks por cada UUID, payload/estado estrictos, search_path vacío, objetos cualificados, EXECUTE revocado a PUBLIC/anon y pruebas negativas de llamadas cruzadas.
+4. Evitar que una función privilegiada acepte owner_id del cliente o se convierta en un proxy SQL genérico.
+5. Mantener lectura separada de escritura y no alterar funciones del worker en la misma migración que el endurecimiento de escrituras de usuario.
+6. Retirar DML directo por familia de tablas solo después de demostrar que todas las rutas legítimas, incluidas las que no tienen request_id, funcionan a través de la interfaz controlada.
+
+**14.6 Límites y estado**
+- Se inspeccionaron definiciones y ACL desde catálogos en modo solo lectura; no se ejecutaron las RPC.
+- No se probaron nested calls con JWT real porque no existe staging disponible.
+- No se modificó ninguna función, grant, política, tabla, dato, migración, Edge Function ni cron.
+- El cron del worker sigue inactivo; el default de autonomía no fue modificado.
+
+**Conclusión:** queda identificado el inventario de funciones que realmente dependen de los grants amplios. La migración futura debe construirse operación por operación y mantener compatibilidad con las rutas HTTP existentes; no es seguro aplicar un REVOKE global ni convertir todas las funciones INVOKER a DEFINER.
+
