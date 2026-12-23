@@ -149,6 +149,53 @@ class DeviceExecutionPolicyStoreTest {
     }
 
     @Test
+    fun automaticExecutionRequiresServerAndLocalAuthorization() {
+        assertTrue(
+            RemoteCommandPolicy.canExecuteAutomatically(
+                requiresConfirmation = false,
+                action = "open_whatsapp",
+                localPolicyAllows = true
+            )
+        )
+        assertFalse(
+            RemoteCommandPolicy.canExecuteAutomatically(
+                requiresConfirmation = true,
+                action = "open_whatsapp",
+                localPolicyAllows = true
+            )
+        )
+        assertFalse(
+            RemoteCommandPolicy.canExecuteAutomatically(
+                requiresConfirmation = false,
+                action = "open_whatsapp",
+                localPolicyAllows = false
+            )
+        )
+        assertFalse(
+            RemoteCommandPolicy.canExecuteAutomatically(
+                requiresConfirmation = false,
+                action = null,
+                localPolicyAllows = true
+            )
+        )
+    }
+
+    @Test
+    fun missingServerConfirmationFlagDefaultsToManual() {
+        val command = JSONObject()
+        val requiresConfirmation = command.optBoolean("requires_confirmation", true)
+
+        assertTrue(requiresConfirmation)
+        assertFalse(
+            RemoteCommandPolicy.canExecuteAutomatically(
+                requiresConfirmation,
+                "open_whatsapp",
+                localPolicyAllows = true
+            )
+        )
+    }
+
+    @Test
     fun corruptedCiphertextFailsClosed() {
         context.getSharedPreferences("ia_personal_execution_policy", android.content.Context.MODE_PRIVATE)
             .edit()
