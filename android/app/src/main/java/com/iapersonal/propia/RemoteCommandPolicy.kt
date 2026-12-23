@@ -25,4 +25,17 @@ internal object RemoteCommandPolicy {
             else -> null
         }
     }
+
+    /**
+     * Automatic execution requires both server authorization (no per-command
+     * confirmation requested) and the exact local Keystore policy.
+     * Missing/unknown server state must be treated as confirmation required.
+     */
+    fun canExecuteAutomatically(
+        requiresConfirmation: Boolean,
+        action: String?,
+        localPolicyAllows: Boolean
+    ): Boolean {
+        return !requiresConfirmation && action != null && localPolicyAllows
+    }
 }
