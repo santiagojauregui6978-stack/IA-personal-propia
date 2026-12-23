@@ -1,39 +1,40 @@
 # Reconciliación del historial de migraciones Supabase
 
-Fecha de auditoría: 2026-12-23
+Fecha de comprobación adicional: 2026-12-23
 Proyecto: `nyoaaaapshdptqiwjtpv`
 
-## Resultado verificado (solo lectura)
+## Resultado correcto de la comparación
 
-Se compararon los identificadores de migración registrados en el proyecto remoto con los nombres de archivo SQL del directorio `supabase/migrations` de la rama `main`.
+La comprobación directa confirmó **49 registros remotos** en `supabase_migrations.schema_migrations` y **36 archivos SQL** en `main`.
 
-- Supabase CLI/MCP `list_migrations`: **49 migraciones** registradas.
-- Consulta directa de solo lectura a `supabase_migrations.schema_migrations`: **49 filas**.
-- Rama `main`: **36 archivos SQL**.
-- Identificadores de versión exactamente coincidentes entre archivos y remoto: **11**.
-- Versiones presentes en el historial remoto que no tienen un archivo con el mismo prefijo de versión en `main`: **38**.
-- Archivos SQL de `main` cuyo prefijo de versión no está registrado en remoto: **25**.
-- Las ramas `android-unattended-architecture` y `android-policy-command-gate` consultadas solo contienen un archivo SQL en `supabase/migrations` (`20261217000000_project_planning.sql`).
+Importante: comparar solo los prefijos de versión literales produce una diferencia engañosa, porque varios archivos fueron renombrados con timestamps distintos y tres registros remotos contienen timestamps adicionales dentro del campo `name`. La comparación correcta debe normalizar el nombre canónico, no comparar únicamente el timestamp.
 
-La diferencia no demuestra por sí sola que falten objetos de base de datos: varias migraciones parecen haber sido renombradas/reagrupadas o versionadas con marcas de tiempo diferentes. Pero sí demuestra que no se puede asumir que el historial versionado de Git represente exactamente el historial aplicado en el proyecto remoto.
+La auditoría previa del PR #4 ya hizo esa normalización y documentó:
+- 33 nombres canónicos presentes en ambos lados.
+- 16 registros remotos sin archivo local canónico.
+- 3 archivos locales sin registro remoto canónico.
+- 11 coincidencias con versión exacta.
+- 22 coincidencias con versión distinta.
 
-## Decisión de seguridad
+Por lo tanto, **no deben utilizarse los conteos literales de 38/25 que aparecieron en una comparación preliminar**: no representan migraciones realmente faltantes, sino diferencias de timestamp/nombre. El análisis detallado, las tablas de correspondencia y los límites de equivalencia están en [PR #4 — Documenta divergencias del historial de migraciones](https://github.com/santiagojauregui6978-stack/IA-personal-propia/pull/4), archivo `docs/RECONCILIACION-MIGRACIONES.md`.
 
-**No crear ni aplicar todavía una migración FCM en el proyecto remoto.** Tampoco ejecutar `migration repair`, `db push`, `db reset`, ni editar manualmente `supabase_migrations.schema_migrations`.
+## Conclusión para la integración FCM
 
-No se debe marcar como aplicadas migraciones que no se hayan reconciliado por contenido. No se deben volver a ejecutar migraciones históricas a ciegas.
+El historial está parcialmente reconciliado por nombre canónico, pero los 22 casos con versiones diferentes no deben marcarse como equivalentes solo por compartir nombre: la auditoría anterior advierte que la presencia de objetos principales no demuestra igualdad completa de funciones, permisos, triggers ni efectos secundarios.
+
+**No crear ni aplicar todavía una migración FCM en producción.** Antes hay que resolver la revisión pendiente del PR #4 y confirmar el origen/estado de las migraciones que no tienen archivo local canónico.
 
 ## Próxima secuencia segura
 
-1. Obtener un inventario de los archivos SQL de todas las migraciones históricas originales que correspondan a las 49 versiones remotas, desde commits/ramas/PRs anteriores o desde un respaldo confiable.
-2. Comparar cada SQL histórico con el esquema y las funciones actuales del proyecto, registrando equivalencias cuando una migración haya sido renombrada o consolidada.
-3. Determinar qué archivos representan cambios ya aplicados y cuáles son posteriores o exclusivos de Git.
-4. Preparar una migración de reconciliación solo después de demostrar el estado real. Si el historial necesita reparación, elaborar un plan explícito, revisable y reversible antes de cualquier operación.
-5. Mantener la futura tabla de tokens FCM y sus funciones fuera de producción hasta completar esa reconciliación.
+1. Revisar y cerrar la reconciliación documentada en PR #4, recuperando SQL originales cuando sea posible.
+2. Comparar cuerpos completos de funciones, triggers, políticas, índices, restricciones y permisos en los casos con timestamp distinto.
+3. Confirmar qué archivos locales son históricos ya aplicados y cuáles requieren una decisión separada.
+4. Solo después preparar la migración FCM como archivo versionado y probarla en un entorno no productivo.
+5. No ejecutar `db push`, `migration repair`, `db reset` ni modificar manualmente `supabase_migrations.schema_migrations` como atajo.
 
-## Alcance de esta auditoría
+## Alcance de esta comprobación
 
-- Solo se ejecutaron consultas de lectura y listados.
+- Solo se ejecutaron listados y consultas SQL de lectura.
 - No se alteraron tablas, funciones, políticas, migraciones ni datos.
 - No se registraron ni enviaron tokens FCM.
 - No se modificó la aplicación Android ni el emparejamiento criptográfico.
