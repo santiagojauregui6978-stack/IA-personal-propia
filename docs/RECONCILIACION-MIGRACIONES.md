@@ -758,3 +758,56 @@ El archivo `ia-personal-web` es una página HTML servida por Edge Function; el a
 La API desplegada ya centraliza sus escrituras en RPC, por lo que se puede migrar el backend sin cambiar el contrato HTTP de las rutas existentes si se conservan los nombres/retornos de la capa API. La siguiente tarea concreta es clasificar las RPC existentes como entradas públicas de usuario o implementación interna, mover las segundas a un esquema no expuesto o retirarles EXECUTE a authenticated solo después de adaptar las llamadas. No se deben revocar permisos de tabla todavía: las funciones actuales son mayormente SECURITY INVOKER y dependen de los grants actuales.
 
 **Estado:** inspección de solo lectura. Sin cambios de esquema, grants, RLS, funciones, datos, Edge Functions ni cron.
+
+
+## Clasificación de RPC de escritura y decisión de encapsulación (2026-12-23)
+
+Se volvió a consultar el catálogo PostgreSQL para las RPC que usa `ia-personal-api`. Todas las funciones de escritura de usuario enumeradas abajo tienen `search_path=''`, propietario `postgres`, `SECURITY INVOKER` y EXECUTE para `authenticated`, excepto los tres wrappers idempotentes de creación que ya son `SECURITY DEFINER`. Todas las funciones de escritura examinadas usan `auth.uid()` y referencias a `owner_id`; las funciones con idempotencia bloquean filas de solicitud o entidad según su implementación.
+
+### Clasificación observada
+
+| Operación | RPC actual | Seguridad actual | Uso desde API |
+|---|---|---|---|
+| Crear proyecto | `ia_personal_create_project` | INVOKER | Base si falta request_id; wrapper idempotente si está presente |
+| Crear tarea | `ia_personal_create_task` | INVOKER | Base si falta request_id; wrapper idempotente si está presente |
+| Crear tarea de proyecto | `ia_personal_create_project_task` | INVOKER | Base si falta request_id; wrapper idempotente si está presente |
+| Cambiar estado de tarea | `ia_personal_set_task_status` | INVOKER, dos overloads | request_id opcional |
+| Actualizar plan | `ia_personal_update_project_plan` | INVOKER, dos overloads | request_id opcional |
+| Registrar evento | `ia_personal_log_project_event` | INVOKER, dos overloads | request_id opcional |
+| Verificar memoria de proyecto | `ia_personal_set_project_memory_verification` | INVOKER, dos overloads | request_id opcional |
+| Agregar memoria de proyecto | `ia_personal_add_project_memory` | INVOKER | Sin request_id en ruta REST |
+| Crear propuestas globales/de proyecto | `ia_personal_create_memory_proposals`, `ia_personal_create_project_memory_proposals` | INVOKER | Flujo interno de la API |
+| Archivar memoria | `ia_personal_archive_memory` | INVOKER | Sin request_id en ruta REST |
+| Decidir propuesta | `ia_personal_decide_memory_proposal` | INVOKER | Sin request_id en ruta REST |
+
+Los tres wrappers `ia_personal_create_project_idempotent`, `ia_personal_create_task_idempotent` y `ia_personal_create_project_task_idempotent` son `SECURITY DEFINER`, comprueban `auth.uid()`, exigen request_id, registran el payload y bloquean la fila de idempotencia. Llaman a la función base correspondiente. El patrón de wrapper privilegiado + base invoker es ya usado en producción para esas tres operaciones.
+
+### Recomendación refinada: conservar nombres y contratos RPC
+
+La alternativa con menos cambios de contrato es convertir, en una migración futura y tras revisar cada cuerpo completo, las RPC de escritura de usuario que hoy son INVOKER en funciones de entrada `SECURITY DEFINER` con `search_path=''`, manteniendo nombres, argumentos, retornos y validaciones explícitas de `auth.uid()`/propietario. Las tres funciones idempotentes existentes sirven como precedente técnico, pero no como prueba suficiente para convertir todas automáticamente.
+
+Con este enfoque, la Edge Function puede seguir llamando los mismos nombres, incluidos overloads sin request_id, mientras el DML directo se revoca de forma coordinada. Las funciones de lectura pueden permanecer INVOKER con SELECT owner-scoped. Las funciones internas que solo deben invocar workers deben permanecer inaccesibles a authenticated y anon.
+
+Antes de adoptar el patrón en cada función hay que confirmar:
+- Cada camino de escritura obtiene el propietario exclusivamente de `auth.uid()`, nunca de un argumento confiado.
+- Cada ID de proyecto, tarea, memoria, conversación y propuesta se resuelve con filtro owner_id antes de leer/modificar.
+- Los nested calls y triggers funcionan bajo el contexto privilegiado esperado y no exponen operaciones adicionales.
+- Los argumentos JSON/texto tienen límites de tamaño, campos permitidos, enumeraciones y validación de valores; los errores no filtran datos de otros propietarios.
+- La función no acepta que el cliente establezca owner_id, estados internos, fechas de decisión, campos del worker o consentimiento.
+- EXECUTE se revoca de PUBLIC y anon; solo authenticated recibe acceso a las entradas de usuario. Las funciones internas se dejan sin EXECUTE para authenticated.
+
+### No revocar todavía
+
+Aunque la Edge Function ya centraliza sus escrituras en RPC, las funciones base actuales necesitan privilegios DML por ser INVOKER. Por eso no se deben revocar ahora los grants de tablas ni EXECUTE de las funciones base. Primero se implementará una migración aditiva en una rama aislada, se probarán todas las funciones con JWT real, y solo en una fase posterior se aplicará el cierre de DML. No se tocará la API ni el APK hasta disponer de pruebas de contrato y de compatibilidad.
+
+### Pruebas específicas para el cambio de contexto
+
+- Invocar cada RPC con JWT de usuario A y comprobar que solo opera sobre filas de A.
+- Invocar con JWT de usuario B usando IDs de A; debe devolver not-found/conflict sin revelar contenido.
+- Invocar sin JWT y como anon; debe fallar antes de cualquier escritura.
+- Invocar RPC desde Edge Function con JWT de usuario y verificar que `auth.uid()` conserva el usuario real aunque la función sea SECURITY DEFINER.
+- Verificar que un usuario no puede ejecutar las funciones internas de worker ni modificar tablas directamente después del cierre.
+- Probar todos los overloads, rutas con request_id y rutas sin request_id, incluyendo reintentos concurrentes.
+- Probar eventos, memoria, propuesta aprobada/rechazada y transiciones de estado sin permitir que el usuario altere columnas de auditoría o del worker.
+
+**Conclusión:** hay un patrón técnico viable que puede mantener los contratos actuales de la API. Todavía no hay migración SQL de aplicación ni prueba de staging; este documento no autoriza cambios en producción.
