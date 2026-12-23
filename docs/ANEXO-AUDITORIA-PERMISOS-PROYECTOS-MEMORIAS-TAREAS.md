@@ -84,3 +84,60 @@ Esto es principalmente un problema de integridad, trazabilidad y aplicación con
 - No se modificaron tablas, políticas RLS, grants, funciones, triggers, datos, Edge Functions, APK, pairing ni configuración FCM.
 
 Conclusión: no conviene activar autonomía ni reducir permisos de producción todavía. El próximo paso es diseñar y probar la matriz de operaciones controladas en un entorno aislado, empezando por tareas y registros de eventos, y luego aplicar el mismo criterio a proyectos y memorias.
+
+
+## 7. Segunda pasada: matriz de escrituras de proyectos, memorias y eventos
+
+Fecha de ampliación: 2026-12-23. Se inspeccionaron definiciones activas completas de las RPC de proyecto/memoria/eventos y privilegios efectivos por columna para las tablas de proyecto.
+
+### 7.1 Permisos por columna confirmados
+
+- `private.projects`: authenticated puede INSERT y UPDATE en todas las columnas, incluidas `id`, `owner_id`, `status`, `created_at` y `updated_at`. Además tiene DELETE a nivel de tabla según la matriz anterior.
+- `private.project_memory_entries`: authenticated puede INSERT y UPDATE en todas las columnas, incluidas `owner_id`, `project_id`, `verification_status`, `supersedes_id`, `occurred_at` y timestamps. Además tiene DELETE a nivel de tabla.
+- `private.project_events`: authenticated puede INSERT en todas las columnas, incluida `owner_id`, `event_type`, `created_at` y `client_request_id`; no tiene UPDATE y sí tiene DELETE a nivel de tabla.
+
+Esto confirma que el alcance owner-scoped de RLS no obliga a que las inserciones de eventos o memorias pasen por la lógica de validación de las RPC. Tampoco protege por sí solo los campos de identidad y auditoría frente a escrituras directas del propio propietario.
+
+### 7.2 Matriz de funciones y escrituras observadas
+
+Las siguientes funciones están activas, son SECURITY INVOKER, fijan `search_path = ''` y tienen EXECUTE para authenticated. Las escrituras se hacen desde la función con los privilegios del usuario:
+
+| Función | Escrituras observadas | Validaciones / efecto |
+|---|---|---|
+| `ia_personal_create_project` | INSERT `projects(owner_id,slug,name,description)` | Toma owner de `auth.uid()`, normaliza slug y valida longitudes. |
+| `ia_personal_update_project_plan` (ambas variantes) | UPDATE `projects(current_state,next_step,updated_at)`; INSERT `project_events` | Comprueba owner; variante con request_id bloquea proyecto, valida idempotencia y registra evento. |
+| `ia_personal_log_project_event` (ambas variantes) | INSERT `project_events` | Comprueba owner y allowlist de tipos; variante con request_id verifica payload repetido. |
+| `ia_personal_add_project_memory` | INSERT `project_memory_entries`; INSERT `project_events` | Comprueba proyecto del owner, tipo, longitudes, confianza y estado; evita duplicados. |
+| `ia_personal_set_project_memory_verification` (ambas variantes) | UPDATE `project_memory_entries(verification_status,updated_at)`; INSERT `project_events` | Comprueba owner y allowlist de estados; variante con request_id bloquea la memoria y valida idempotencia. |
+| `ia_personal_create_project_task` | INSERT `tasks`; INSERT `task_events`; INSERT `project_events` | Comprueba que el proyecto pertenezca al owner y esté activo; valida título, descripción y prioridad. |
+
+Los wrappers idempotentes de creación de proyecto y tarea de proyecto son SECURITY DEFINER, tienen `search_path = ''`, comprueban `auth.uid()`, exigen request_id, vinculan la clave al payload y llaman a la función base. No se propone cambiar su modo de seguridad sin revisar por separado sus permisos y dependencias.
+
+### 7.3 Consecuencia para el diseño de permisos
+
+No es seguro revocar ahora INSERT/UPDATE de las tablas de proyecto, memoria y eventos: las RPC SECURITY INVOKER anteriores dependen de esos privilegios y dejarían de funcionar. Tampoco basta con conceder solo algunas columnas a authenticated si una RPC invoker necesita insertar un evento completo.
+
+El diseño debe separar dos clases de operación:
+
+1. **Operación de dominio controlada:** la API llama a una RPC que valida sesión, propietario, payload, estado e idempotencia y realiza en una transacción el cambio de dominio más su evento asociado.
+2. **Lectura del propietario:** conservar SELECT owner-scoped mediante RLS y grants mínimos necesarios.
+
+Para las operaciones que requieran escribir en tablas protegidas sin conceder esos grants al cliente, evaluar una función privilegiada muy acotada. Solo usar SECURITY DEFINER cuando sea imprescindible; debe comprobar `auth.uid()`, validar cada identificador y propietario, usar `search_path = ''`, cualificar todos los objetos, no aceptar `owner_id` del cliente y tener EXECUTE revocado a PUBLIC/anon. No se debe transformar en bloque todas las funciones invoker a definer.
+
+### 7.4 Orden de implementación recomendado
+
+1. Inventariar rutas y clientes que llaman a cada overload, incluidos los caminos sin request_id.
+2. Definir contratos de escritura por operación: columnas que puede cambiar el propietario, campos generados por sistema y eventos que se crean automáticamente.
+3. Crear en un entorno aislado las funciones controladas necesarias, manteniendo nombres/contratos compatibles temporalmente.
+4. Probar con JWT real: llamadas válidas, owner isolation, payload inválido, repetición idempotente, DML directo bloqueado y escritura atómica del evento.
+5. Solo después de migrar y verificar todos los clientes, reducir grants por tabla/columna y retirar rutas antiguas.
+6. Ejecutar pruebas de regresión de la aplicación y comprobar privilegios efectivos y Security Advisor antes de cualquier despliegue.
+
+### 7.5 Límites de esta pasada
+
+- Se inspeccionaron definiciones SQL activas y privilegios de catálogo; no se ejecutaron requests REST con JWT real.
+- No se comprobó todavía la lista completa de clientes externos/no versionados ni se probó cada ruta de la Edge Function en ejecución.
+- No se cambió ningún grant, política RLS, función, trigger, dato, cron, worker, Edge Function, APK ni pairing.
+- No se creó ni aplicó una migración. El cron/worker y el default de autonomía permanecen sin cambios.
+
+**Conclusión ampliada:** el camino correcto no es revocar permisos inmediatamente ni convertir todas las RPC a SECURITY DEFINER. Primero hay que encapsular cada operación de dominio y su evento en funciones pequeñas, probarlas con JWT real y luego reducir los privilegios directos del cliente. Hasta completar eso, la autonomía debe permanecer sin activarse.
