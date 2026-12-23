@@ -497,3 +497,53 @@ Campos propuestos:
 8. Desplegar por etapas con rollback definido y verificación posterior.
 
 **Estado:** propuesta documental solamente. No se ejecutó DDL/DML, no se creó migración, tabla, función ni política; no se modificaron grants/RLS, worker, cron, Edge Functions, APK, pairing o datos de producción. No se creó rama/proyecto Supabase ni se generó coste.
+
+
+## 17. Estrategia de pruebas sin crear infraestructura ni generar gastos
+
+Fecha: 2026-12-23. Revisión complementaria de los archivos versionados en la rama auditada. Esta sección define una vía de validación local/CI; no ejecuta pruebas contra Supabase ni crea infraestructura.
+
+### 17.1 Hallazgo sobre el worker y el canal Android
+
+- En el árbol versionado de `supabase/functions` de esta rama aparecen `ia-personal-api`, `ia-personal-web`, `ia-device-auth`, `ia-device-command-admin`, `ia-device-enroll` y `ia-device-pairing-admin`; no aparece una función `ia-personal-worker` versionada.
+- El archivo versionado `supabase/functions/ia-device-auth/index.ts` declara capacidades `manual_command_polling` y `local_confirmation`; el endpoint `/commands/next` llama a `ia_personal_claim_device_command` y devuelve `requires_confirmation`. Por lo tanto, el código fuente auditado aquí todavía describe consulta manual y confirmación local; no implementa recepción FCM ni recepción de órdenes en segundo plano.
+- La existencia del worker v2 activo en el proyecto Supabase se observó en la auditoría de despliegue anterior, pero su fuente desplegada no está presente en este árbol de GitHub. No debe afirmarse que la versión desplegada y el código versionado son idénticos. Antes de modificar el worker hay que recuperar y comparar su código desplegado con una fuente versionada revisable.
+- Consecuencia: las pruebas de consentimiento de autonomía no pueden considerarse completas hasta que se disponga del código exacto del worker desplegado y de sus rutas/contratos. No se debe inferir el comportamiento del worker a partir de la API PWA ni de los RPC de tareas.
+
+### 17.2 Vía gratuita preferida: pruebas aisladas en GitHub Actions existente
+
+Aprovechar el flujo de validación PR existente y su runner efímero, sin conectar el job a Supabase ni a servicios externos:
+
+1. Añadir un job separado que use PostgreSQL como servicio efímero dentro del propio runner de GitHub Actions. La base se crea para el job y se destruye al terminar; no es una rama ni proyecto Supabase.
+2. Crear únicamente roles/esquemas/funciones mínimas de compatibilidad para el test (`auth.users`, `auth.uid()`, `private`, roles `anon`, `authenticated`, `service_role`) y datos sintéticos. El helper `auth.uid()` debe leer el claim JWT simulado de la sesión SQL; no se usarán tokens reales ni datos de producción.
+3. Aplicar solo el esquema mínimo requerido por las pruebas de consentimiento y las funciones bajo prueba, no todas las migraciones históricas divergentes.
+4. Ejecutar las pruebas con dos identidades sintéticas, cambiando el claim por transacción y usando `SET LOCAL ROLE authenticated`/roles de prueba cuando corresponda. Verificar acceso cruzado, idempotencia, revocación, permisos directos y atomicidad.
+5. Ejecutar una segunda batería como `anon` y `service_role` para comprobar denegaciones y operaciones privilegiadas.
+6. Destruir el servicio al finalizar; no persistir dumps, credenciales ni datos. No conectar secretos de Supabase a este job.
+
+Límites de esta vía:
+- Sirve para sintaxis SQL, constraints, lógica de RPC, aislamiento por owner y matriz de privilegios simulada.
+- No sustituye pruebas con JWT real de Supabase, Auth real, RLS/roles efectivos del proyecto ni integración Edge Function. Esas pruebas quedan pendientes hasta que exista un entorno aislado sin coste adicional o una vía autorizada.
+- Los minutos de GitHub Actions están sujetos a los límites y cuotas del plan/repositorio. No se habilitarán workflows repetitivos ni matrices costosas; se ejecutará bajo demanda o solo para cambios relevantes, y se detendrá si la plataforma informa que puede generar cargos.
+- No usar un proyecto Supabase existente como staging: el proyecto activo es producción y el proyecto Vendedor IA inactivo no está certificado como entorno de pruebas.
+
+### 17.3 Pruebas locales sin servicios externos
+
+Como alternativa adicional, el desarrollador puede ejecutar el mismo conjunto en PostgreSQL local instalado, con Docker/Podman ya disponible o un contenedor local efímero. No se requiere instalar nada en el Motorola. No se solicitará al usuario abrir pantallas, crear proyectos ni pegar credenciales. Si el entorno de ejecución disponible no tiene PostgreSQL/Docker, no se afirmará que las pruebas se ejecutaron.
+
+### 17.4 Criterios de aceptación para el primer job
+
+- PostgreSQL arranca limpio y el test crea su propio esquema de fixtures.
+- La migración candidata se aplica dos veces solo si está diseñada explícitamente para ser idempotente; de lo contrario, se prueba una aplicación y se valida el rechazo de una segunda.
+- Propietario A no puede leer, conceder ni revocar autorizaciones de B.
+- Cliente `authenticated` no puede insertar/editar/borrar directamente tablas privadas de consentimiento/auditoría.
+- `anon` no puede ejecutar RPC de consentimiento.
+- Repetir request_id con igual payload no duplica; cambiar payload con mismo request_id falla.
+- Revocar consentimiento bloquea cualquier claim/paso posterior.
+- Evento de auditoría y cambio de consentimiento son atómicos.
+- `autonomy_enabled` sin consentimiento vigente no habilita ejecución.
+- El test demuestra que no se llama a Supabase, no consume secretos ni modifica producción.
+
+### 17.5 Estado
+
+La estrategia de pruebas está documentada, no implementada. No se añadió workflow, script, fixture ni migración; no se ejecutó PostgreSQL local ni GitHub Actions en esta etapa; no se ejecutaron llamadas de escritura a Supabase, no se crearon ramas/proyectos/servicios y no se generaron cargos. El siguiente paso técnico seguro es preparar un test harness aislado y revisar su SQL/fixtures antes de conectarlo a CI. La verificación con JWT real queda explícitamente fuera del alcance del harness simulado.
