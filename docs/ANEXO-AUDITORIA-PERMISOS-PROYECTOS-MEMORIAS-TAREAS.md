@@ -674,7 +674,24 @@ La semántica segura debe ser: la revocación impide nuevas autorizaciones y nue
 
 Para acciones sensibles o de mayor impacto, el diseño deberá mantener confirmación manual y no incorporarlas a la allowlist automática por defecto.
 
-### 19.5 Estado de implementación y pruebas
+### 19.5 Compatibilidad obligatoria con la confirmación Android
+
+La revisión de `MainActivity.kt` en PR #11 detectó una segunda brecha que debe cerrarse antes de activar el consentimiento remoto:
+- El cliente calcula `policyAction` y, si la política local permite la acción, entra en ejecución automática sin comprobar el campo `requires_confirmation` devuelto por el servidor.
+- El backend desplegado devuelve actualmente `requires_confirmation=true` por defecto, pero el cliente puede ignorar esa señal cuando la política local está activa.
+- Por eso, añadir sólo el gate SQL no basta: el cliente debe exigir simultáneamente `requires_confirmation=false`, una acción dentro de la lista cerrada y permiso local vigente. Si el campo falta, es nulo o vale true, debe conservar la confirmación manual.
+- El servidor sólo podrá devolver `requires_confirmation=false` cuando haya comprobado el consentimiento remoto vigente para ese dispositivo y esa acción exacta. El teléfono vuelve a comprobar su política Keystore justo antes del efecto.
+- Los comandos manuales (`requires_confirmation=true`) conservan el flujo actual de aprobación en el teléfono; el consentimiento remoto no debe reemplazar esa confirmación individual.
+
+No se modificó PR #11 porque su workflow de pruebas instrumentadas se dispara automáticamente al actualizar el PR y el usuario no autorizó consumo adicional de minutos. La corrección queda como requisito bloqueante para una actualización Android posterior y deberá incluir pruebas de que `true`/campo ausente nunca habilitan ejecución automática.
+
+### 19.6 Estados de órdenes y cancelación segura
+
+La tabla desplegada `private.device_commands` ya contempla los estados `queued`, `awaiting_confirmation`, `approved`, `rejected`, `executing`, `completed`, `failed`, `cancelled` y `expired`. Por tanto, el gate futuro puede cancelar en servidor una orden automática aún no iniciada si ya no hay consentimiento, usando `cancelled` y un código de resultado específico, sin inventar un nuevo estado. Esa cancelación debe limpiar lease/token y no permitir transiciones posteriores del cliente.
+
+La transición `executing` debe volver a comprobar el consentimiento sólo para órdenes que el servidor clasificó como automáticas (`requires_confirmation=false`). Las órdenes manuales conservan el consentimiento puntual expresado en el diálogo del teléfono. Una orden que ya está en `executing` no debe describirse como cancelada retroactivamente: el servidor puede impedir nuevas órdenes y reportar la revocación, pero no garantiza interrumpir un efecto Android que ya empezó.
+
+### 19.7 Estado de implementación y pruebas
 
 El PR #13 ahora contiene:
 - mapeo exacto de comandos Android a acciones de consentimiento;
