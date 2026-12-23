@@ -72,3 +72,28 @@ El repositorio todavía no contiene google-services.json ni Firebase Messaging. 
 - No activar la política local ni instalar APK.
 - No permitir mensajes, llamadas, pagos, compras, cambios de seguridad, lectura privada ni otras acciones sensibles.
 - No fusionar los PR #10 o #11 como consecuencia de este documento.
+
+
+## Auditoría del código y backend actual (2026-12-23)
+
+La revisión de solo lectura de la rama Android y del proyecto Supabase confirmó estos puntos:
+
+- `android/app/build.gradle.kts` solo declara los plugins Android/Kotlin y dependencias de pruebas; no incluye Firebase Messaging, WorkManager ni el plugin Google Services.
+- `AndroidManifest.xml` solo declara INTERNET y la actividad principal. No declara `FirebaseMessagingService`, receptor de arranque, permisos de notificación ni un servicio de ejecución en primer plano.
+- `MainActivity.pollForCommand()` consulta `/commands/next` únicamente al tocar «Buscar órdenes pendientes».
+- El código actual no contiene referencias a Firebase, FCM ni tokens push.
+- `private.paired_devices` no tiene columna de token push. En el esquema privado revisado no existe una tabla de tokens/notificaciones; las tablas relacionadas con dispositivos son pairing, dispositivos emparejados, nonces, órdenes y límites de enrolamiento.
+- La función `ia-device-auth` inspeccionada no contiene referencias a Firebase/FCM ni a tokens push.
+
+Por lo tanto, la integración necesita cambios coordinados de cliente Android y backend, además de una migración nueva y revisada para almacenar tokens. No se debe reutilizar `device_label`, `last_seen_at` ni otra columna con un significado distinto para esconder el token. Tampoco se debe crear una tabla o migración directamente en producción mientras el historial de migraciones siga sin reconciliarse.
+
+## Secuencia de implementación obligatoria
+
+1. **Cliente, sin credenciales inventadas:** preparar dependencias/versiones fijadas, manifiesto y pruebas usando la configuración Firebase real cuando esté disponible. El identificador de paquete debe coincidir exactamente con `com.iapersonal.propia`.
+2. **Contrato backend revisable:** definir registro, renovación y revocación del token, vinculado al dispositivo autenticado por ECDSA. El token FCM se trata como dato de direccionamiento, nunca como secreto de autorización.
+3. **Persistencia aislada:** diseñar una tabla privada de tokens con propietario/dispositivo, token, timestamps, estado y restricciones de unicidad; RLS y privilegios mínimos. La escritura debe ocurrir solo mediante la ruta autenticada del dispositivo, no desde el cliente usando la clave publicable directamente.
+4. **Emisor server-side:** enviar mensajes mínimos desde un entorno backend con credenciales Firebase secretas. Nunca incluir credenciales administrativas en APK, repositorio ni `google-services.json`.
+5. **Recepción y consulta:** FCM despierta el procesamiento breve; WorkManager agenda una consulta HTTPS firmada al endpoint existente. El servidor sigue siendo la autoridad y la política local sigue siendo el último control.
+6. **Pruebas integrales y despliegue separado:** validar primero en un proyecto/entorno de pruebas y en un dispositivo físico. Solo después de revisar migraciones, permisos, costos y resultados se considerará producción.
+
+**Bloqueo actual:** no hay configuración Firebase cliente ni credenciales server-side configuradas, y no existe persistencia/registro de tokens. Hasta resolverlo no se agregan dependencias FCM al APK, no se despliega código backend y no se habilita ejecución automática.
