@@ -260,7 +260,7 @@ La tabla `private.task_events` tiene RLS habilitado, pero el estado actual requi
 - La política de INSERT solo comprueba que `owner_id = auth.uid()`; no restringe `event_type` ni obliga a que el evento corresponda a una transición realizada por una RPC. Un cliente autenticado sí puede insertar eventos propios con tipos/notas arbitrarios.
 - La tabla tiene índices de consulta e idempotencia y claves foráneas compuestas que vinculan evento, tarea y propietario; estas restricciones no hacen inmutable el historial.
 
-**Conclusión:** `task_events` no puede considerarse evidencia de consentimiento ni auditoría inviolable en su estado actual. Antes de usarla para probar una habilitación explícita de autonomía, una futura migración debe revisar y restringir INSERT/DELETE directos, reservar la escritura de eventos a RPCs controladas, y probar las rutas existentes que registran creación y cambios de estado. No se debe retirar permisos sin completar esa compatibilidad.
+**Conclusión:** `task_events` no puede considerarse evidencia de consentimiento ni auditoría inviolable en su estado actual. Antes de usarla para probar una habilitación explícita de autonomía, una futura migración debe revisar y restringir INSERT directo, reservar la escritura de eventos a RPCs controladas, y probar las rutas existentes que registran creación y cambios de estado. No se debe retirar permisos sin completar esa compatibilidad.
 
 ### Tratamiento recomendado, no aplicado
 
@@ -268,7 +268,7 @@ La tabla `private.task_events` tiene RLS habilitado, pero el estado actual requi
 2. Preparar una migración nueva (no reejecutar los tres registros históricos) que establezca `autonomy_enabled DEFAULT false` para tareas futuras, sin cambiar masivamente tareas existentes.
 3. Diseñar una RPC de consentimiento explícito, owner-scoped e idempotente, que registre la decisión en un mecanismo de auditoría protegido.
 4. Revisar todos los usos de escritura de `tasks` y `task_events` antes de estrechar privilegios; conservar las operaciones de creación, pausa, reanudación y finalización.
-5. Añadir pruebas que demuestren que el usuario no puede activar autonomía por REST directo, falsificar/borrar eventos de consentimiento, ni afectar tareas de otro propietario; verificar que el worker no reclama tareas deshabilitadas.
+5. Añadir pruebas que demuestren que el usuario no puede activar autonomía por REST directo, falsificar eventos de consentimiento, ni afectar tareas de otro propietario; verificar que el worker no reclama tareas deshabilitadas.
 
 **Alcance:** inspección de solo lectura. No se modificaron tablas, funciones, permisos, políticas, tareas, cron ni Edge Functions de Supabase.
 
@@ -279,7 +279,7 @@ La consulta de privilegios y políticas también confirma que `authenticated` ti
 
 Esto significa que, a nivel PostgreSQL, un usuario autenticado con acceso de escritura a esa tabla puede insertar una tarea propia directamente, sin pasar por `ia_personal_create_task` ni por la ruta de aplicación. Esa inserción puede heredar `autonomy_enabled=true` y no genera automáticamente el evento `created` que sí agrega la función de creación. La exposición efectiva por REST depende de la configuración de esquemas de PostgREST y no se da por confirmada en esta auditoría; el permiso SQL y la política RLS sí están confirmados.
 
-**Implicación:** cambiar únicamente el default y añadir una RPC de consentimiento no alcanza mientras sigan existiendo caminos de escritura directa. La futura migración debe revisar INSERT/UPDATE/DELETE de `tasks`, además de INSERT/DELETE de `task_events`, y conservar las operaciones legítimas mediante funciones controladas y pruebas de compatibilidad. No se modificaron estos permisos.
+**Implicación:** cambiar únicamente el default y añadir una RPC de consentimiento no alcanza mientras sigan existiendo caminos de escritura directa. La futura migración debe revisar INSERT/UPDATE/DELETE de `tasks`, además de INSERT de `task_events`, y conservar las operaciones legítimas mediante funciones controladas y pruebas de compatibilidad. No se modificaron estos permisos.
 
 
 ## Matriz verificada de privilegios efectivos (2026-12-23)
