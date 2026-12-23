@@ -386,3 +386,17 @@ Estas funciones deben permanecer separadas de la interfaz de usuario. La revisi�
 
 **Conclusión:** queda identificado el inventario de funciones que realmente dependen de los grants amplios. La migración futura debe construirse operación por operación y mantener compatibilidad con las rutas HTTP existentes; no es seguro aplicar un REVOKE global ni convertir todas las funciones INVOKER a DEFINER.
 
+### 15. Revisión específica de eventos genéricos y límites de su valor probatorio (2026-12-23)
+
+Se recuperaron las dos sobrecargas activas de `ia_personal_log_project_event`:
+
+- La variante sin `request_id` exige usuario autenticado, comprueba que el proyecto pertenezca a auth.uid(), valida el tipo contra una lista cerrada (`created`, `decision`, `change`, `milestone`, `test`, `deployment`, `error`, `pause`, `resume`, `note)), limita longitudes e inserta el evento con owner_id derivado del JWT.
+- La variante con `request_id` agrega idempotencia por owner/proyecto/clave y compara tipo, título, detalle, memoria relacionada y referencia cuando la clave ya existe.
+- Ambas son SECURITY INVOKER, `search_path = ''`, EXECUTE para authenticated y no para anon.
+
+**Riesgo semántico, no una omisión del control de propietario:** el propietario puede registrar mediante la RPC un evento libre dentro de su propio proyecto, incluso con tipos cuyo nombre parece indicar una operación relevante (por ejemplo `deployment`, `decision` o `test`). La allowlist limita vocabulario, pero no demuestra que el despliegue, decisión o prueba haya ocurrido realmente. Un usuario también puede suministrar título, detalle y referencia elegidos por él. Sumado al INSERT/DELETE directo ya confirmado sobre `project_events`, estos registros no son evidencia inmutable ni prueba de autorización, ejecución o consentimiento.
+
+**Decisión de diseño:** conservar esta RPC como bitácora narrativa/operativa si la interfaz la necesita, pero separar cualquier auditoría de seguridad o consentimiento en una estructura protegida, escrita solo por operaciones privilegiadas específicas y con campos estructurados (actor, acción, recurso, versión de política, resultado, fecha y clave de idempotencia). No reutilizar el evento genérico como registro de consentimiento. No bloquear ni cambiar la RPC actual hasta cubrir los clientes y probar compatibilidad en staging.
+
+No se ejecutaron llamadas de escritura ni se modificaron funciones, grants o datos.
+
