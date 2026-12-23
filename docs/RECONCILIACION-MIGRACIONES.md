@@ -177,3 +177,21 @@ Se recuperó el código activo de `ia-personal-worker` (versión 2, `verify_jwt=
 El código del worker usa Groq para producir un paso de planificación y su instrucción de sistema prohíbe explícitamente acciones externas (mensajes, compras, publicaciones o modificaciones de sistemas externos); limita el resultado a `continue`, `completed` o `needs_owner`. El cierre del paso requiere el `worker_lock_token` y un lease vigente, y pausa la tarea cuando necesita al propietario. Esto reduce el alcance del worker actual a trabajo interno de análisis/planificación, no a ejecución de acciones externas.
 
 El worker no obstante reclama tareas automáticamente si `autonomy_enabled=true`; la instrucción del modelo no sustituye el consentimiento ni garantiza por sí sola una política de autorización. El cron sigue observado como inactivo. Por eso permanece la recomendación de cambiar el valor predeterminado a falso y habilitar cada tarea explícitamente antes de activar el cron. También debe revisarse cualquier cambio futuro que agregue herramientas o acciones externas al worker.
+
+## Trazabilidad específica de la autonomía del worker (2026-12-23)
+
+Se recuperó directamente del historial remoto el registro `20261216212412` (`prepare_autonomous_worker_queue`). La migración remota:
+
+- agrega `private.tasks.autonomy_enabled boolean not null default true`;
+- agrega campos de planificación y bloqueo del worker;
+- crea el índice parcial de tareas elegibles;
+- define `ia_personal_worker_claim_task()`, que selecciona tareas solo cuando `autonomy_enabled = true`;
+- define las funciones de cierre de paso y validación del secreto del worker, con ejecución restringida a `service_role`.
+
+No se encontró un archivo local con ese nombre canónico entre los 36 SQL de `main`. Por eso este caso no es solo una diferencia de timestamp: es uno de los registros remotos sin archivo local ya enumerados en esta auditoría. El esquema remoto actual confirma que `private.tasks.autonomy_enabled` sigue siendo boolean con default `true`.
+
+También se comprobó que las funciones actuales `ia_personal_create_task` y `ia_personal_create_project_task` insertan tareas sin especificar `autonomy_enabled`; ambas heredan el default de la tabla. La función de reclamación filtra correctamente por `autonomy_enabled = true`, pero eso no corrige el consentimiento implícito que produce el valor predeterminado.
+
+**Riesgo y tratamiento propuesto, no aplicado:** antes de activar el cron o ampliar el worker, preparar una migración nueva y revisable que establezca default `false` para tareas futuras, sin modificar masivamente tareas existentes. La habilitación de autonomía deberá ser una operación separada, autenticada y limitada al propietario, con evento de auditoría y pruebas de que el worker no reclama tareas deshabilitadas. No se debe reconstruir ni volver a ejecutar la migración remota faltante; se debe conservar como evidencia histórica y reconciliarla por separado.
+
+**Estado de esta verificación:** solo lectura. No se ejecutó SQL, no se cambió el default, no se modificaron tareas existentes, no se activó el cron y no se desplegó el worker.
