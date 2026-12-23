@@ -139,3 +139,34 @@ La función actual `ia_personal_create_device_pairing_session` elimina las sesio
 - No se puede concluir que el historial esté reconciliado ni que sea seguro ejecutar `db push`, `migration repair` o SQL correctivo.
 
 **Resultado de esta etapa:** la capa de órdenes del teléfono presenta controles de aislamiento y permisos coherentes con el diseño de servicio firmado; se identificó evidencia funcional útil para varias migraciones locales, pero la reconciliación histórica global continúa bloqueada. No se modificó Supabase, no se cambió el historial y no se tocó el emparejamiento existente.
+## Auditoría de solo lectura de memorias, conversaciones, proyectos y tareas (2026-12-23)
+
+Se inspeccionaron catálogos PostgreSQL para tablas, políticas RLS, permisos de funciones, funciones SECURITY DEFINER, índices, restricciones, trigger de actualización y programación del worker. No se ejecutaron operaciones de escritura.
+
+### Aislamiento por propietario
+
+- Las tablas privadas `memories`, `memory_proposals`, `conversations`, `conversation_messages`, `projects`, `project_memory_entries`, `project_events`, `tasks` y `task_events` tienen RLS habilitado.
+- Las políticas para el rol `authenticated` comparan `owner_id` con `auth.uid()` en lectura, modificación y eliminación; en inserciones usan `WITH CHECK` con la misma condición.
+- Los índices únicos y de consulta incluyen `owner_id` en las rutas principales de memorias, propuestas, proyectos, conversaciones y tareas; se observaron también índices de idempotencia y de cola del worker.
+- Se observó un trigger de `tasks` que actualiza `updated_at` mediante `private.set_updated_at()`.
+
+### Funciones privilegiadas
+
+Se encontraron cinco funciones `SECURITY DEFINER` relacionadas con estas áreas. Las cuatro funciones idempotentes de creación de conversación, proyecto y tareas exigen `auth.uid()` no nulo, fijan `search_path` vacío, guardan la solicitud bajo el propietario autenticado y rechazan reutilizar la misma clave con otro payload. La función `ia_personal_worker_claim_task()` también tiene `search_path` vacío, pero su ejecución está limitada a `service_role`; no está concedida a `anon` ni a `authenticated`.
+
+### Hallazgo importante: autonomía de tareas
+
+El catálogo remoto indica que `private.tasks.autonomy_enabled` tiene valor predeterminado `true`. La función `ia_personal_worker_claim_task()` reclama tareas con `autonomy_enabled=true`, estado `pending` o `in_progress`, fecha de ejecución vencida y límites de intentos/pasos. Por lo tanto, una tarea nueva podría quedar habilitada para el worker por defecto si el worker estuviera activo.
+
+Se consultó `cron.job`: el trabajo `ia-personal-worker` existe, pero su campo `active` está en `false`. En la consulta realizada no aparece activo el disparador programado que invoca la Edge Function del worker. Esto reduce el riesgo operativo actual, pero no elimina el riesgo de configuración futura: si se activa ese cron, las tareas que tengan `autonomy_enabled=true` podrán ser reclamadas sin una habilitación individual explícita posterior.
+
+**Recomendación de seguridad para una etapa futura (no aplicada):** cambiar el diseño para que la autonomía sea explícita por tarea y esté desactivada por defecto, con activación separada y registro de consentimiento. Antes de habilitar el worker, revisar además la Edge Function `ia-personal-worker`, sus límites de acciones y las operaciones que puede realizar. No se modificó el default ni se activó/desactivó el cron.
+
+### Límites de esta etapa
+
+- La inspección confirma políticas y definiciones actuales, pero no demuestra equivalencia SQL exacta para las 22 migraciones con versión distinta.
+- No se recuperaron los 16 archivos SQL remotos ausentes.
+- No se inspeccionó todavía el código completo de la Edge Function `ia-personal-worker` ni todas las funciones de memoria y conversación.
+- No se realizaron pruebas de aislamiento con usuarios reales ni cambios en Supabase.
+
+**Resultado:** el aislamiento RLS por propietario está presente en las tablas inspeccionadas y las funciones privilegiadas revisadas tienen restricciones relevantes. Se identificó un punto que debe resolverse antes de activar cualquier worker: `autonomy_enabled` está en `true` por defecto aunque el cron observado está actualmente inactivo. No se hicieron cambios en producción.
