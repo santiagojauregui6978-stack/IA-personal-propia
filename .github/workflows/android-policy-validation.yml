@@ -10,6 +10,7 @@ on:
   pull_request:
     branches:
       - android-unattended-architecture
+      - android-local-policy-foundation
     paths:
       - "android/**"
       - ".github/workflows/android-policy-validation.yml"
