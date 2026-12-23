@@ -13,6 +13,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyPairGenerator
 import java.security.spec.ECGenParameterSpec
+import org.json.JSONObject
 
 @RunWith(AndroidJUnit4::class)
 class DeviceExecutionPolicyStoreTest {
@@ -48,6 +49,53 @@ class DeviceExecutionPolicyStoreTest {
             android.content.Context.MODE_PRIVATE
         ).getString("encrypted_policy_v1", "") ?: ""
         assertFalse("Plain action names must not appear in preferences", storedValue.contains("open_whatsapp"))
+    }
+
+    @Test
+    fun enabledPolicyAllowsOnlySelectedActions() {
+        store.save(
+            DeviceExecutionPolicyStore.Policy(
+                enabled = true,
+                allowedActions = setOf("open_whatsapp")
+            )
+        )
+
+        assertTrue(store.allows("open_whatsapp"))
+        assertFalse(store.allows("open_chrome"))
+        assertFalse(store.allows("send_messages"))
+    }
+
+    @Test
+    fun automaticCommandMappingIsClosedAndExact() {
+        assertEquals(
+            "open_whatsapp",
+            RemoteCommandPolicy.actionForAutomaticExecution(
+                "open_app",
+                JSONObject().put("package", "com.whatsapp")
+            )
+        )
+        assertEquals(
+            "open_camera",
+            RemoteCommandPolicy.actionForAutomaticExecution("open_camera", JSONObject())
+        )
+        assertEquals(
+            "show_alarms",
+            RemoteCommandPolicy.actionForAutomaticExecution("open_alarms", JSONObject())
+        )
+        assertEquals(
+            null,
+            RemoteCommandPolicy.actionForAutomaticExecution(
+                "open_app",
+                JSONObject().put("package", "com.whatsapp").put("extra", true)
+            )
+        )
+        assertEquals(
+            null,
+            RemoteCommandPolicy.actionForAutomaticExecution(
+                "open_settings",
+                JSONObject().put("screen", "general")
+            )
+        )
     }
 
     @Test
