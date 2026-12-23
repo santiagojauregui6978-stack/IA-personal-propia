@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.util.Base64
 import android.view.Gravity
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -143,6 +144,110 @@ class MainActivity : Activity() {
             setOnClickListener { pollForCommand() }
         }
         root.addView(commandButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 18 })
+
+        // La política se puede preparar localmente, pero no se activa todavía:
+        // el servicio de recepción/ejecución en segundo plano aún no existe.
+        val policyStore = DeviceExecutionPolicyStore(this)
+        val savedPolicy = policyStore.read()
+        val policyTitle = TextView(this).apply {
+            text = "Control remoto y permisos"
+            textSize = 18f
+            setTextColor(android.graphics.Color.WHITE)
+            setPadding(0, 8, 0, 4)
+        }
+        val policyNote = TextView(this).apply {
+            text = "Estado: DESACTIVADO. Podés preparar la lista de acciones que aceptarías. Guardarla no habilita órdenes automáticas; cada orden sigue requiriendo confirmación y el servicio remoto todavía no está activo."
+            textSize = 13f
+            setTextColor(android.graphics.Color.LTGRAY)
+            setPadding(0, 0, 0, 10)
+        }
+        root.addView(policyTitle)
+        root.addView(policyNote)
+
+        val actionChecks = linkedMapOf<String, CheckBox>()
+        val policyOptions = listOf(
+            "open_whatsapp" to "Permitir abrir WhatsApp",
+            "open_chrome" to "Permitir abrir Chrome",
+            "open_camera" to "Permitir abrir la cámara",
+            "show_alarms" to "Permitir mostrar alarmas"
+        )
+        policyOptions.forEach { (action, label) ->
+            val checkBox = CheckBox(this).apply {
+                text = label
+                isChecked = action in savedPolicy.allowedActions
+                setTextColor(android.graphics.Color.WHITE)
+                buttonTintList = android.content.res.ColorStateList.valueOf(
+                    android.graphics.Color.rgb(190, 220, 210)
+                )
+            }
+            actionChecks[action] = checkBox
+            root.addView(checkBox)
+        }
+
+        val savePolicyButton = Button(this).apply {
+            text = "Guardar selección (sin activar)"
+            isAllCaps = false
+            setOnClickListener {
+                try {
+                    val selected = actionChecks.filterValues { it.isChecked }.keys.toSet()
+                    policyStore.save(
+                        DeviceExecutionPolicyStore.Policy(
+                            enabled = false,
+                            allowedActions = selected
+                        )
+                    )
+                    status.text = "Selección guardada cifrada en este teléfono. El control remoto continúa DESACTIVADO."
+                } catch (_: Exception) {
+                    status.text = "No se pudo guardar la selección. No se activó ninguna autorización."
+                }
+            }
+        }
+        root.addView(savePolicyButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 6 })
+
+        val pausePolicyButton = Button(this).apply {
+            text = "Pausar / dejar desactivado"
+            isAllCaps = false
+            setOnClickListener {
+                try {
+                    policyStore.pause()
+                    status.text = "Control remoto desactivado. La selección guardada se conserva."
+                } catch (_: Exception) {
+                    status.text = "No se pudo confirmar la pausa. No se habilitó la ejecución automática."
+                }
+            }
+        }
+        root.addView(pausePolicyButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 6 })
+
+        val revokePolicyButton = Button(this).apply {
+            text = "Revocar y borrar selección local"
+            isAllCaps = false
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Revocar permisos preparados")
+                    .setMessage("Se borrará la selección local y su clave de cifrado. El vínculo seguro del teléfono y su clave ECDSA no se modificarán. ¿Continuar?")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Revocar") { _, _ ->
+                        try {
+                            policyStore.revoke()
+                            actionChecks.values.forEach { it.isChecked = false }
+                            status.text = "Selección local revocada. El emparejamiento del teléfono permanece intacto."
+                        } catch (_: Exception) {
+                            status.text = "No se pudo completar la revocación local."
+                        }
+                    }
+                    .show()
+            }
+        }
+        root.addView(revokePolicyButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = 18 })
@@ -358,6 +463,15 @@ class MainActivity : Activity() {
             return
         }
 
+        // La autorización local es la única que puede habilitar el camino automático.
+        // Si no está activa o la acción no está seleccionada, se conserva la confirmación manual.
+        val policyAction = RemoteCommandPolicy.actionForAutomaticExecution(type, payload)
+        if (policyAction != null && DeviceExecutionPolicyStore(this).allows(policyAction)) {
+            status.text = "Orden autorizada por la política local: ${commandDescription(type, payload)}."
+            approveAndExecuteCommand(deviceId, commandId, leaseToken, type, payload, policyAction)
+            return
+        }
+
         val description = commandDescription(type, payload)
         AlertDialog.Builder(this)
             .setTitle("Confirmar acción")
@@ -397,7 +511,8 @@ class MainActivity : Activity() {
         commandId: String,
         leaseToken: String,
         type: String,
-        payload: JSONObject
+        payload: JSONObject,
+        automaticPolicyAction: String? = null
     ) {
         status.text = "Registrando tu autorización…"
         Thread {
@@ -405,8 +520,14 @@ class MainActivity : Activity() {
                 updateCommandStateBlocking(deviceId, commandId, leaseToken, "approved", null, null)
                 updateCommandStateBlocking(deviceId, commandId, leaseToken, "executing", null, null)
                 runOnUiThread {
-                    val launched = executeRemoteCommand(type, payload)
-                    status.text = if (launched) {
+                    // Volver a comprobar la política justo antes de abrir la app.
+                    // Si se pausó o revocó mientras se validaba la orden, no ejecutar.
+                    val stillAuthorized = automaticPolicyAction == null ||
+                        DeviceExecutionPolicyStore(this).allows(automaticPolicyAction)
+                    val launched = stillAuthorized && executeRemoteCommand(type, payload)
+                    status.text = if (!stillAuthorized) {
+                        "La autorización local se pausó o revocó. La orden no se ejecutó."
+                    } else if (launched) {
                         "Android aceptó la solicitud: ${commandDescription(type, payload)}."
                     } else {
                         "Android no pudo completar la apertura solicitada."
@@ -416,8 +537,16 @@ class MainActivity : Activity() {
                             updateCommandStateBlocking(
                                 deviceId, commandId, leaseToken,
                                 if (launched) "completed" else "failed",
-                                if (launched) "android_start_activity_accepted" else "android_start_activity_failed",
-                                if (launched) "Android aceptó startActivity." else "No se pudo iniciar la actividad permitida."
+                                when {
+                                    !stillAuthorized -> "local_policy_revoked_before_execution"
+                                    launched -> "android_start_activity_accepted"
+                                    else -> "android_start_activity_failed"
+                                },
+                                when {
+                                    !stillAuthorized -> "La política local fue pausada o revocada antes de ejecutar."
+                                    launched -> "Android aceptó startActivity."
+                                    else -> "No se pudo iniciar la actividad permitida."
+                                }
                             )
                         } catch (_: Exception) {
                             runOnUiThread { status.text = "La acción fue procesada, pero no se pudo registrar el resultado en el servidor." }
