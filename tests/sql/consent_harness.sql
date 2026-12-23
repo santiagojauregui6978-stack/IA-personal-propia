@@ -61,7 +61,7 @@ CREATE OR REPLACE FUNCTION private.test_reject_audit_insert()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = ''
-AS $
+AS $$
 BEGIN
   IF current_setting('test.fail_audit_insert', true) = 'on' THEN
     RAISE EXCEPTION 'injected_audit_insert_failure';
@@ -74,7 +74,7 @@ CREATE OR REPLACE FUNCTION private.test_reject_consent_revoke()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = ''
-AS $
+AS $$
 BEGIN
   IF NEW.status = 'revoked'
      AND current_setting('test.fail_consent_update', true) = 'on' THEN
