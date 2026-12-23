@@ -299,6 +299,72 @@ GRANT EXECUTE ON FUNCTION public.grant_execution_consent(text, uuid, text[], tim
 GRANT EXECUTE ON FUNCTION public.revoke_execution_consent(uuid, uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.has_active_execution_consent(text, uuid, text) TO authenticated;
 
+-- Closed mapping from the existing Android command protocol to consent actions.
+-- The payload equality checks reject extra or missing JSON keys.
+CREATE OR REPLACE FUNCTION private.device_command_consent_action(
+  p_command_type text,
+  p_payload jsonb
+)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $
+  SELECT CASE
+    WHEN p_command_type = 'open_app' AND p_payload = '{"package":"com.whatsapp"}'::jsonb
+      THEN 'open_whatsapp'
+    WHEN p_command_type = 'open_app' AND p_payload = '{"package":"com.android.chrome"}'::jsonb
+      THEN 'open_chrome'
+    WHEN p_command_type = 'open_camera' AND p_payload = '{}'::jsonb
+      THEN 'open_camera'
+    WHEN p_command_type = 'open_alarms' AND p_payload = '{}'::jsonb
+      THEN 'show_alarms'
+    ELSE NULL
+  END
+$;
+
+-- This helper is intended for privileged server-side gates, never direct app access.
+-- FOR SHARE serializes this authorization read against revoke_execution_consent's
+-- FOR UPDATE lock for the matching consent row.
+CREATE OR REPLACE FUNCTION private.lock_active_device_command_consent(
+  p_owner_id uuid,
+  p_device_id uuid,
+  p_command_type text,
+  p_payload jsonb
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $
+DECLARE
+  v_action text := private.device_command_consent_action(p_command_type, p_payload);
+  v_consent_id uuid;
+BEGIN
+  IF p_owner_id IS NULL OR p_device_id IS NULL OR v_action IS NULL THEN
+    RETURN NULL;
+  END IF;
+  SELECT c.id INTO v_consent_id
+  FROM private.execution_consents c
+  WHERE c.owner_id = p_owner_id
+    AND c.scope = 'device_remote_execution'
+    AND c.resource_id = p_device_id
+    AND v_action = ANY(c.actions)
+    AND c.status = 'active'
+    AND c.valid_from <= clock_timestamp()
+    AND c.valid_until > clock_timestamp()
+  ORDER BY c.created_at DESC, c.id
+  LIMIT 1
+  FOR SHARE;
+  RETURN v_consent_id;
+END;
+$;
+
+REVOKE ALL ON FUNCTION private.device_command_consent_action(text, jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.lock_active_device_command_consent(uuid, uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.device_command_consent_action(text, jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION private.lock_active_device_command_consent(uuid, uuid, text, jsonb) TO service_role;
+
 -- Owner A grants one task-specific permission.
 SELECT now() + interval '1 day' AS grant_expiry \gset
 SET ROLE authenticated;
@@ -427,6 +493,49 @@ SELECT public.grant_execution_consent(
   'aaaaaaaa-0000-4000-8000-000000000021',
   'owner-a-device-grant-v1'
 ) AS device_consent_a \gset
+
+-- The command-to-consent mapping must be exact and closed.
+DO $
+BEGIN
+  IF private.device_command_consent_action('open_app', '{"package":"com.whatsapp"}'::jsonb) <> 'open_whatsapp'
+     OR private.device_command_consent_action('open_app', '{"package":"com.android.chrome"}'::jsonb) <> 'open_chrome'
+     OR private.device_command_consent_action('open_camera', '{}'::jsonb) <> 'open_camera'
+     OR private.device_command_consent_action('open_alarms', '{}'::jsonb) <> 'show_alarms' THEN
+    RAISE EXCEPTION 'valid_device_command_mapping_failed';
+  END IF;
+  IF private.device_command_consent_action('open_settings', '{"screen":"general"}'::jsonb) IS NOT NULL
+     OR private.device_command_consent_action('open_app', '{"package":"com.whatsapp","extra":true}'::jsonb) IS NOT NULL
+     OR private.device_command_consent_action('open_camera', '{"unexpected":true}'::jsonb) IS NOT NULL THEN
+    RAISE EXCEPTION 'unsupported_or_non_exact_device_command_was_mapped';
+  END IF;
+END;
+$;
+\echo 'PASS: device command mapping is closed and payload-exact'
+
+SELECT private.lock_active_device_command_consent(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '22222222-2222-4222-8222-222222222222',
+  'open_camera',
+  '{}'::jsonb
+) IS NOT NULL AS locked_camera_consent \gset
+\if :locked_camera_consent
+\echo 'PASS: exact active device consent can be locked for the server gate'
+\else
+\echo 'FAIL: active device consent could not be locked'
+\quit 1
+\endif
+SELECT private.lock_active_device_command_consent(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '22222222-2222-4222-8222-222222222222',
+  'open_app',
+  '{"package":"com.whatsapp"}'::jsonb
+) IS NULL AS unconsented_whatsapp_denied \gset
+\if :unconsented_whatsapp_denied
+\echo 'PASS: ungranted action is denied by device consent gate'
+\else
+\echo 'FAIL: ungranted action passed device consent gate'
+\quit 1
+\endif
 
 -- If the consent update fails after audit insertion, both changes must roll back.
 SELECT set_config('test.device_consent_a', :'device_consent_a', false);
