@@ -236,6 +236,34 @@ GRANT EXECUTE ON FUNCTION public.has_active_execution_consent(text, uuid, text) 
 SELECT now() + interval '1 day' AS grant_expiry \gset
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false);
+DO $
+BEGIN
+  BEGIN
+    PERFORM public.grant_execution_consent(
+      NULL::text, '11111111-1111-4111-8111-111111111111', ARRAY['plan_task'],
+      now() + interval '1 day', 'aaaaaaaa-0000-4000-8000-000000000011', 'null-scope'
+    );
+    RAISE EXCEPTION 'null_scope_was_allowed';
+  EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.grant_execution_consent(
+      'task_autonomy', '11111111-1111-4111-8111-111111111111', ARRAY[NULL::text],
+      now() + interval '1 day', 'aaaaaaaa-0000-4000-8000-000000000012', 'null-action'
+    );
+    RAISE EXCEPTION 'null_action_was_allowed';
+  EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.grant_execution_consent(
+      'device_remote_execution', NULL::uuid, ARRAY['open_camera'],
+      now() + interval '1 day', 'aaaaaaaa-0000-4000-8000-000000000013', 'missing-device'
+    );
+    RAISE EXCEPTION 'unscoped_device_consent_was_allowed';
+  EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+  END;
+END;
+$;
 SELECT public.grant_execution_consent(
   'task_autonomy',
   '11111111-1111-4111-8111-111111111111',
