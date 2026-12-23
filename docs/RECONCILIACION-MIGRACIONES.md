@@ -585,3 +585,19 @@ No basta con conceder permisos de columna adicionales mientras permanezca el gra
 En particular, la futura migración deberá impedir que authenticated inserte o actualice `autonomy_enabled` y los campos internos del worker directamente; impedir DML arbitrario sobre eventos; y conservar las operaciones de proyecto/memoria a través de entradas controladas con validación owner-scoped. No se aplicó ningún cambio de grants.
 
 **Estado:** solo lectura y documentación. No se modificaron permisos, políticas, funciones, datos ni configuración del worker.
+
+
+## Ampliación del inventario: escritores de proyectos y memorias globales (2026-12-23)
+
+Una búsqueda adicional de definiciones activas que escriben `private.projects`, `project_memory_entries`, `tasks`, `task_events`, `project_events`, `memories` y `memory_proposals` encontró otras funciones que deben entrar en el análisis de compatibilidad:
+
+- `ia_personal_create_project`: inserta proyectos; actualmente SECURITY INVOKER.
+- `ia_personal_archive_memory`: actualiza memorias globales; SECURITY INVOKER.
+- `ia_personal_create_memory_proposals`: inserta propuestas de memoria global; SECURITY INVOKER.
+- `ia_personal_decide_memory_proposal`: escribe una decisión de propuesta y su memoria/evento asociado; SECURITY INVOKER.
+
+Las funciones ya listadas para tareas, memorias de proyecto, planes y eventos también aparecieron en esta consulta. Todas las funciones de usuario devueltas son propiedad de postgres y SECURITY INVOKER; las dos funciones del worker son SECURITY DEFINER y limitadas a service_role.
+
+Este resultado amplía el alcance de cualquier futura revocación de INSERT/UPDATE: también deben mantenerse la creación de proyectos, el archivo de memorias globales, las propuestas y la decisión sobre propuestas. No se debe asumir que el inventario anterior de tareas y eventos cubría todas las escrituras legítimas de la aplicación. La próxima etapa debe cotejar estas funciones con las rutas de ia-personal-api y las herramientas del chat, y revisar por separado las tablas memories y memory_proposals antes de proponer grants.
+
+**Estado:** inspección de solo lectura. No se modificaron funciones, permisos, políticas, tablas ni datos.
