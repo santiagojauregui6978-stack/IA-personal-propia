@@ -834,3 +834,41 @@ La revisión de privilegios por columna añade una precisión importante a la pr
 7. Antes de cualquier migración, verificar funciones anidadas, triggers, permisos efectivos, rutas de API y pruebas de regresión con JWT real de al menos dos propietarios. No se ejecutó DDL ni se cambió producción en esta etapa.
 
 **Conclusión revisada:** el camino más seguro es reducir privilegios de forma granular y preservar `SECURITY INVOKER` siempre que sea posible. `SECURITY DEFINER` queda reservado a operaciones internas estrictamente necesarias y aisladas; no es una solución general para evitar errores de permisos.
+
+
+## Matriz de escrituras de las RPC de tareas (2026-12-23)
+
+Se recuperaron las definiciones completas activas de las RPC de creación y cambio de estado, y se cotejaron con los puntos de llamada de `supabase/functions/ia-personal-api/index.ts` en `main`. La inspección fue de solo lectura.
+
+### Operaciones y columnas que escriben
+
+| Operación | RPC de entrada | Escrituras observadas |
+|---|---|---|
+| Crear tarea independiente | `ia_personal_create_task` | `tasks(owner_id,title,description,priority,due_at)`; `task_events(task_id,owner_id,event_type,note)` |
+| Crear tarea de proyecto | `ia_personal_create_project_task` | Las columnas anteriores, más `tasks.project_id`; también `project_events(owner_id,project_id,event_type,title,details,source_ref)` |
+| Cambiar estado (con request_id) | `ia_personal_set_task_status(uuid,text,text,text,uuid)` | `tasks.status, started_at, completed_at, next_run_at, worker_lock_token, worker_lock_until, updated_at`; inserta `task_events(task_id,owner_id,event_type,note,metadata,client_request_id)`; si pertenece a un proyecto inserta `project_events(owner_id,project_id,event_type,title,details,source_ref,client_request_id)` |
+| Cambiar estado (sin request_id) | `ia_personal_set_task_status(uuid,text,text,text)` | Actualiza las mismas columnas de `tasks`; inserta `task_events(task_id,owner_id,event_type,note)`; si pertenece a un proyecto inserta `project_events(owner_id,project_id,event_type,title,details,source_ref)` |
+
+Las dos funciones de creación validan que exista `auth.uid()`; la de proyecto además comprueba que el proyecto pertenezca al usuario y esté activo. Las dos variantes de cambio de estado buscan la tarea por `id` y `owner_id=auth.uid()`, bloquean la fila con `FOR UPDATE`, validan los estados permitidos y el estado esperado. La variante idempotente comprueba también el `request_id` y que el contenido coincida con el evento previo.
+
+### Llamadas reales de la API
+
+- `POST /tasks` llama a `ia_personal_create_task_idempotent` cuando recibe `request_id`; si no, llama directamente a `ia_personal_create_task`.
+- `POST /projects/{id}/tasks` sigue el mismo patrón con `ia_personal_create_project_task_idempotent` o la función base.
+- `POST /tasks/{id}/status` llama directamente a la variante de `ia_personal_set_task_status` con o sin `request_id`.
+- Las herramientas del chat de proyecto llaman a la variante con `request_id` para cambiar estados.
+- Los wrappers idempotentes de creación son `SECURITY DEFINER`, fijan `search_path` vacío, validan `auth.uid()` y propietario de la clave de idempotencia, y luego llaman a las funciones base. Las funciones base permanecen `SECURITY INVOKER`.
+
+### Trigger y efecto sobre permisos
+
+La tabla `private.tasks` tiene un trigger `BEFORE UPDATE` llamado `tasks_set_updated_at`, que ejecuta `private.set_updated_at()`. Esa función es `SECURITY INVOKER`, fija `search_path` vacío y solo asigna `NEW.updated_at := now()`. No hay trigger de usuario observado en `task_events`.
+
+### Consecuencias para la futura migración
+
+1. Los permisos de `tasks` no deben reducirse a una lista que omita `project_id` (creación de tareas dentro de proyectos) ni los campos de transición que actualmente modifica `ia_personal_set_task_status`.
+2. La función de cambio de estado también limpia `worker_lock_token` y `worker_lock_until`. Esos dos campos no deben quedar editables directamente por el cliente. Para preservar la función invoker sin concederlos al usuario, habrá que separar esa limpieza en una operación interna acotada, o rediseñar y probar la transición/lease en una migración posterior. No se debe quitar la limpieza sin una prueba de concurrencia con el worker.
+3. Las funciones base sin `request_id` siguen siendo caminos reales de la API; no se pueden retirar sus permisos subyacentes mientras esos caminos continúen activos. Una futura migración puede exigir claves idempotentes solo después de actualizar y probar todos los clientes.
+4. Para `task_events`, el objetivo es que el cliente no pueda insertar eventos arbitrarios ni actualizar eventos directamente. Sin embargo, las RPC invoker actuales insertan eventos, por lo que primero hay que encapsular esas inserciones de forma segura o conservar temporalmente los permisos mínimos necesarios. La política RLS owner-scoped no convierte por sí sola el historial en inmutable.
+5. Esta matriz enumera las columnas que aparecen en las escrituras de estas RPC; no constituye todavía una lista de GRANT/REVOKE ejecutable. Faltan pruebas con JWT real, comprobación de permisos efectivos de roles heredados/PUBLIC, y verificación de todas las rutas de cliente antes de preparar SQL de cambio.
+
+**Estado:** análisis de código y catálogos únicamente. No se modificaron grants, funciones, triggers, RLS, datos ni cron en Supabase.
