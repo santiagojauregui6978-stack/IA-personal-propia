@@ -219,6 +219,7 @@ SELECT public.grant_execution_consent(
   'aaaaaaaa-0000-4000-8000-000000000001',
   'owner-a-grant-v1'
 ) = :'consent_a'::uuid AS retry_same \gset
+SELECT set_config('test.consent_a', :'consent_a', false);
 \if :retry_same
 \echo 'PASS: idempotent retry returns original consent'
 \else
