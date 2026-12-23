@@ -390,7 +390,7 @@ Estas funciones deben permanecer separadas de la interfaz de usuario. La revisi√
 
 Se recuperaron las dos sobrecargas activas de `ia_personal_log_project_event`:
 
-- La variante sin `request_id` exige usuario autenticado, comprueba que el proyecto pertenezca a auth.uid(), valida el tipo contra una lista cerrada (`created`, `decision`, `change`, `milestone`, `test`, `deployment`, `error`, `pause`, `resume`, `note)), limita longitudes e inserta el evento con owner_id derivado del JWT.
+- La variante sin `request_id` exige usuario autenticado, comprueba que el proyecto pertenezca a auth.uid(), valida el tipo contra una lista cerrada (`created`, `decision`, `change`, `milestone`, `test`, `deployment`, `error`, `pause`, `resume`, `note`), limita longitudes e inserta el evento con owner_id derivado del JWT.
 - La variante con `request_id` agrega idempotencia por owner/proyecto/clave y compara tipo, t√≠tulo, detalle, memoria relacionada y referencia cuando la clave ya existe.
 - Ambas son SECURITY INVOKER, `search_path = ''`, EXECUTE para authenticated y no para anon.
 
