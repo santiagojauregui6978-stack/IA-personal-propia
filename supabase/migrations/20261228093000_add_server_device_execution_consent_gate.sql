@@ -489,13 +489,13 @@ BEGIN
   END IF;
 
   IF p_command_type = 'open_app' THEN
-    IF jsonb_object_length(p_payload) <> 1
-       OR p_payload->>'package' NOT IN ('com.whatsapp', 'com.android.chrome') THEN
+    IF (SELECT count(*) FROM jsonb_object_keys(p_payload)) <> 1
+       OR coalesce(p_payload->>'package', '') NOT IN ('com.whatsapp', 'com.android.chrome') THEN
       RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'unsupported_app_command';
     END IF;
   ELSIF p_command_type = 'open_settings' THEN
-    IF jsonb_object_length(p_payload) <> 1
-       OR p_payload->>'screen' NOT IN ('general', 'bluetooth') THEN
+    IF (SELECT count(*) FROM jsonb_object_keys(p_payload)) <> 1
+       OR coalesce(p_payload->>'screen', '') NOT IN ('general', 'bluetooth') THEN
       RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'unsupported_settings_command';
     END IF;
   ELSIF p_command_type IN ('open_camera', 'open_alarms') THEN
