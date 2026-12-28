@@ -93,6 +93,18 @@ BEGIN
   ) ON CONFLICT (owner_id, request_id) DO NOTHING
   RETURNING id INTO v_id;
 
+  -- A new device grant must name an active device owned by the caller.
+  -- Idempotent retries of an already-created grant remain stable if the
+  -- device is later deactivated.
+  IF v_id IS NOT NULL
+     AND p_scope = 'device_remote_execution'
+     AND NOT EXISTS (
+       SELECT 1 FROM private.paired_devices d
+       WHERE d.id = p_resource_id AND d.owner_id = v_owner AND d.status = 'active'
+     ) THEN
+    RAISE EXCEPTION 'consent_resource_not_owned_or_inactive' USING ERRCODE = '28000';
+  END IF;
+
   IF v_id IS NULL THEN
     SELECT * INTO v_existing
     FROM private.execution_consents
