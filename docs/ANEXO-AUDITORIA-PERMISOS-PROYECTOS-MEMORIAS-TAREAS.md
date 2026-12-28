@@ -547,3 +547,16 @@ Como alternativa adicional, el desarrollador puede ejecutar el mismo conjunto en
 ### 17.5 Estado
 
 La estrategia de pruebas está documentada, no implementada. No se añadió workflow, script, fixture ni migración; no se ejecutó PostgreSQL local ni GitHub Actions en esta etapa; no se ejecutaron llamadas de escritura a Supabase, no se crearon ramas/proyectos/servicios y no se generaron cargos. El siguiente paso técnico seguro es preparar un test harness aislado y revisar su SQL/fixtures antes de conectarlo a CI. La verificación con JWT real queda explícitamente fuera del alcance del harness simulado.
+
+### 19.7 Semántica de múltiples permisos y modo de entrega
+
+La integración candidata conserva cada autorización como un registro independiente. Si existen varios consentimientos activos que coinciden con el mismo propietario, dispositivo y acción, basta con que uno siga vigente para autorizar esa acción. Revocar un registro no revoca automáticamente los demás. La interfaz futura deberá mostrar los permisos individuales y permitir revocarlos; una operación explícita de pausa/revocación global del dispositivo requerirá un endpoint separado y no se presume en esta implementación.
+
+La RPC de alta deriva el modo de entrega en el servidor:
+- Si encuentra y bloquea un consentimiento activo exacto, guarda `requires_confirmation=false`.
+- Si no encuentra una coincidencia exacta (incluidos ajustes, payloads no mapeados o permisos ausentes), guarda `requires_confirmation=true`.
+- Un reintento idempotente conserva el modo original de la orden; no lo cambia por un consentimiento concedido o revocado posteriormente.
+
+La orden automática vuelve a comprobar el consentimiento al reclamarla y en la transición final `approved → executing`. Si falta el permiso en cualquiera de esos gates, se cancela con el estado existente `cancelled`, limpia el lease y usa `execution_consent_missing`. La Edge Function traduce esa cancelación final a HTTP 409 para que el cliente Android no ejecute el efecto físico.
+
+Este código es un candidato aislado en `feat/server-device-consent-gate`. No está desplegado, no se aplicó a Supabase, no se abrió PR y no se ejecutó el workflow de PostgreSQL. La rama Android `android-server-confirmation-gate` sigue separada y también requiere integración antes de activar la ejecución automática.
