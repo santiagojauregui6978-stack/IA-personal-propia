@@ -32,7 +32,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Test cancelled-command HTTP contract
-        run: deno test --no-check tests/edge/device-command-response_test.ts
+        run: deno test tests/edge/device-command-response_test.ts
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Create disposable Supabase prerequisites
