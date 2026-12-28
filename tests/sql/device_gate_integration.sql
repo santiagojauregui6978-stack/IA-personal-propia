@@ -70,10 +70,21 @@ SELECT * FROM public.ia_personal_enqueue_device_command(
  'open_settings','{"screen":"bluetooth"}'::jsonb,now()+interval '4 minutes',
  'aaaaaaaa-0000-4000-8000-000000000202'
 );
-SELECT * FROM public.ia_personal_claim_device_command('11111111-1111-4111-8111-111111111111');
-DO $$
-DECLARE v_id uuid; v_lease uuid;
+DO $
+DECLARE
+  v_id uuid;
+  v_lease uuid;
+  v_requires_confirmation boolean;
 BEGIN
+  -- Without a matching grant, the claimed response must retain manual confirmation.
+  SELECT command_id, lease_token, requires_confirmation
+    INTO v_id, v_lease, v_requires_confirmation
+  FROM public.ia_personal_claim_device_command('11111111-1111-4111-8111-111111111111');
+
+  IF v_id IS NULL OR v_requires_confirmation IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'unconsented_claim_did_not_return_manual_confirmation';
+  END IF;
+
   SELECT id,lease_token INTO v_id,v_lease FROM private.device_commands
   WHERE idempotency_key='aaaaaaaa-0000-4000-8000-000000000202';
   IF (SELECT requires_confirmation FROM private.device_commands WHERE id=v_id) IS DISTINCT FROM true THEN
