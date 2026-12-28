@@ -12,6 +12,7 @@ on:
     branches:
       - android-unattended-architecture
       - android-local-policy-foundation
+      - android-policy-command-gate
     paths:
       - "android/**"
       - ".github/workflows/android-policy-validation.yml"
