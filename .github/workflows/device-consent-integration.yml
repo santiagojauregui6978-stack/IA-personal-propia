@@ -41,3 +41,5 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U postgres -d device_gate_test -v ON_ERROR_STOP=1 -f tests/sql/device_gate_integration.sql
+
+# Candidate-only trigger; all SQL runs against the disposable PostgreSQL service above.
