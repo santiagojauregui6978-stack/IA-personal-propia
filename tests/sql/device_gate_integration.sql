@@ -12,7 +12,7 @@ SELECT public.grant_execution_consent(
  'device_remote_execution','11111111-1111-4111-8111-111111111111',
  ARRAY['open_camera'],now()+interval '1 day',
  'aaaaaaaa-0000-4000-8000-000000000101','device-grant-a'
-) AS consent_a \gset
+) AS consent_a \\gset
 
 DO $$
 BEGIN
@@ -70,7 +70,7 @@ SELECT * FROM public.ia_personal_enqueue_device_command(
  'open_settings','{"screen":"bluetooth"}'::jsonb,now()+interval '4 minutes',
  'aaaaaaaa-0000-4000-8000-000000000202'
 );
-DO $
+DO $$
 DECLARE
   v_id uuid;
   v_lease uuid;
@@ -109,7 +109,7 @@ SELECT public.grant_execution_consent(
  'device_remote_execution','11111111-1111-4111-8111-111111111111',
  ARRAY['open_camera'],now()+interval '1 day',
  'aaaaaaaa-0000-4000-8000-000000000104','device-grant-b'
-) AS consent_b \gset
+) AS consent_b \\gset
 RESET ROLE;
 SET ROLE service_role;
 SELECT * FROM public.ia_personal_enqueue_device_command(
@@ -159,7 +159,7 @@ SELECT public.grant_execution_consent(
  'device_remote_execution','11111111-1111-4111-8111-111111111111',
  ARRAY['open_camera'],now()+interval '1 day',
  'aaaaaaaa-0000-4000-8000-000000000106','device-grant-c'
-) AS consent_c \gset
+) AS consent_c \\gset
 RESET ROLE;
 SET ROLE service_role;
 SELECT * FROM public.ia_personal_enqueue_device_command(
@@ -167,7 +167,7 @@ SELECT * FROM public.ia_personal_enqueue_device_command(
  'open_camera','{}'::jsonb,now()+interval '4 minutes',
  'aaaaaaaa-0000-4000-8000-000000000204'
 );
-DO $
+DO $$
 DECLARE
   v_id uuid;
   v_lease uuid;
@@ -197,6 +197,6 @@ BEGIN
     RAISE EXCEPTION 'active_consent_did_not_allow_final_execution_gate';
   END IF;
 END;
-$;
+$$;
 
-\echo 'PASS: owner-bound grants, enqueue mode, claim gate, manual flow, and final execution gate'
+\\echo 'PASS: owner-bound grants, enqueue mode, claim gate, manual flow, and final execution gate'
