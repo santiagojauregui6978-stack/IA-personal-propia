@@ -1,0 +1,38 @@
+name: Isolated Android device consent integration tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  device-consent-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: device_gate_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d device_gate_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create disposable Supabase prerequisites
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d device_gate_test -v ON_ERROR_STOP=1 -f tests/sql/device_gate_prerequisites.sql
+      - name: Apply candidate migration only to disposable PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d device_gate_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261228093000_add_server_device_execution_consent_gate.sql
+      - name: Verify enqueue, claim and final execution gates
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d device_gate_test -v ON_ERROR_STOP=1 -f tests/sql/device_gate_integration.sql
