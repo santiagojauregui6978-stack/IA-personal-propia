@@ -36,6 +36,7 @@ CREATE TABLE private.device_commands (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   device_id uuid NOT NULL,
+  conversation_id uuid REFERENCES private.conversations(id) ON DELETE SET NULL,
   command_type text NOT NULL,
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
   status text NOT NULL DEFAULT 'queued',
