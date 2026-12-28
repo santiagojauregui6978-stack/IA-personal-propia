@@ -26,9 +26,9 @@ CREATE INDEX execution_consents_active_lookup_idx
 CREATE TABLE private.security_audit_events (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  actor_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
+  actor_id uuid NOT NULL,
   event_type text NOT NULL CHECK (event_type IN ('consent_granted', 'consent_revoked')),
-  consent_id uuid NOT NULL REFERENCES private.execution_consents(id) ON DELETE RESTRICT,
+  consent_id uuid NOT NULL REFERENCES private.execution_consents(id) ON DELETE CASCADE,
   request_id uuid NOT NULL,
   request_fingerprint text NOT NULL,
   outcome text NOT NULL CHECK (outcome = 'success'),
