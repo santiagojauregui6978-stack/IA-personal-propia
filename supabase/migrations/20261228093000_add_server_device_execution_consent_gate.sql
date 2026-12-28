@@ -335,7 +335,7 @@ RETURNS TABLE(command_id uuid, command_status text, command_expires_at timestamp
 LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = ''
-AS $
+AS $$
 DECLARE
   v_command private.device_commands%ROWTYPE;
   v_consent_id uuid;
@@ -403,7 +403,7 @@ BEGIN
 
   RETURN QUERY SELECT v_command.id, v_command.status, v_command.expires_at;
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.ia_personal_enqueue_device_command(uuid, uuid, text, jsonb, timestamptz, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.ia_personal_enqueue_device_command(uuid, uuid, text, jsonb, timestamptz, uuid) TO service_role;
