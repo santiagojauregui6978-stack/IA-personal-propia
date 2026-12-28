@@ -27,6 +27,12 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - name: Set up Deno for Edge Function contract tests
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test cancelled-command HTTP contract
+        run: deno test --no-check tests/edge/device-command-response_test.ts
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Create disposable Supabase prerequisites
