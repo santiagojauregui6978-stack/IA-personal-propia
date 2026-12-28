@@ -12,7 +12,7 @@ SELECT public.grant_execution_consent(
  'device_remote_execution','11111111-1111-4111-8111-111111111111',
  ARRAY['open_camera'],now()+interval '1 day',
  'aaaaaaaa-0000-4000-8000-000000000101','device-grant-a'
-) AS consent_a $gset
+) AS consent_a \gset
 
 DO $$
 BEGIN
@@ -98,7 +98,7 @@ SELECT public.grant_execution_consent(
  'device_remote_execution','11111111-1111-4111-8111-111111111111',
  ARRAY['open_camera'],now()+interval '1 day',
  'aaaaaaaa-0000-4000-8000-000000000104','device-grant-b'
-) AS consent_b $gset
+) AS consent_b \gset
 RESET ROLE;
 SET ROLE service_role;
 SELECT * FROM public.ia_personal_enqueue_device_command(
