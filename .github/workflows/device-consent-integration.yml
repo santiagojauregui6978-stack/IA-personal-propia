@@ -1,6 +1,9 @@
 name: Isolated Android device consent integration tests
 
 on:
+  push:
+    branches:
+      - feat/server-device-consent-gate
   workflow_dispatch:
 
 permissions:
