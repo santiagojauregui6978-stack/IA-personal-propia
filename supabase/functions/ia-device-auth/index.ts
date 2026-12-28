@@ -229,8 +229,8 @@ Deno.serve(async (req: Request) => {
       authenticated: true,
       device_id: deviceId,
       server_time: new Date().toISOString(),
-      capabilities: ["manual_command_polling", "local_confirmation"],
-      message: "Dispositivo autenticado. Podés consultar órdenes manualmente; cada acción requiere confirmación en el teléfono.",
+      capabilities: ["manual_command_polling", "server_consent_gated_automatic_commands", "local_policy_gate", "local_confirmation"],
+      message: "Dispositivo autenticado. Las órdenes automáticas requieren consentimiento vigente del servidor y permiso local; las demás requieren confirmación en el teléfono.",
     }, origin);
   }
 
