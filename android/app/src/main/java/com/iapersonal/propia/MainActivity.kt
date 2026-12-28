@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.MediaStore
@@ -39,8 +41,21 @@ class MainActivity : Activity() {
     private lateinit var pairButton: Button
     private lateinit var verifyButton: Button
     private lateinit var commandButton: Button
+    private val commandPollHandler = Handler(Looper.getMainLooper())
+    private var activityResumed = false
+    private var commandPollInProgress = false
+    private var commandDialogShowing = false
+
+    private val commandPollRunnable = object : Runnable {
+        override fun run() {
+            if (!activityResumed) return
+            if (!commandDialogShowing) pollForCommand(silent = true)
+            commandPollHandler.postDelayed(this, COMMAND_POLL_INTERVAL_MS)
+        }
+    }
 
     companion object {
+        private const val COMMAND_POLL_INTERVAL_MS = 15_000L
         private const val KEY_ALIAS = "ia_personal_device_signing_v1"
         private const val ENROLL_URL =
             "https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-device-enroll"
@@ -54,6 +69,19 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        activityResumed = true
+        commandPollHandler.removeCallbacks(commandPollRunnable)
+        commandPollHandler.postDelayed(commandPollRunnable, 2_000L)
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        commandPollHandler.removeCallbacks(commandPollRunnable)
+        super.onPause()
     }
 
     private fun render() {
@@ -82,7 +110,7 @@ class MainActivity : Activity() {
             text = if (savedId.isNullOrBlank()) {
                 "Listo. El teléfono todavía no está vinculado."
             } else {
-                "Este teléfono está vinculado. Podés consultar órdenes cuando toques «Buscar órdenes pendientes»."
+                "Este teléfono está vinculado. IA Personal buscará órdenes automáticamente mientras esta app permanezca abierta."
             }
             textSize = 14f
             setTextColor(android.graphics.Color.rgb(190, 220, 210))
@@ -139,7 +167,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = 8 })
         commandButton = Button(this).apply {
-            text = "Buscar órdenes pendientes"
+            text = "Buscar órdenes ahora"
             isAllCaps = false
             setOnClickListener { pollForCommand() }
         }
@@ -417,14 +445,18 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun pollForCommand() {
+    private fun pollForCommand(silent: Boolean = false) {
+        if (commandPollInProgress || commandDialogShowing) return
         val deviceId = pairedDeviceId()
         if (deviceId == null) {
-            status.text = "Primero vinculá este teléfono desde la sección Teléfono de la web."
+            if (!silent) status.text = "Primero vinculá este teléfono desde la sección Teléfono de la web."
             return
         }
-        commandButton.isEnabled = false
-        status.text = "Consultando órdenes seguras…"
+        commandPollInProgress = true
+        if (!silent) {
+            commandButton.isEnabled = false
+            status.text = "Consultando órdenes seguras…"
+        }
         Thread {
             var pending: JSONObject? = null
             val message = try {
@@ -436,8 +468,9 @@ class MainActivity : Activity() {
                 friendlyNetworkError(e)
             }
             runOnUiThread {
-                status.text = message
+                commandPollInProgress = false
                 commandButton.isEnabled = true
+                if (!silent || pending != null) status.text = message
                 pending?.let { showCommandConfirmation(deviceId, it) }
             }
         }.start()
@@ -481,7 +514,8 @@ class MainActivity : Activity() {
         }
 
         val description = commandDescription(type, payload)
-        AlertDialog.Builder(this)
+        commandDialogShowing = true
+        val confirmationDialog = AlertDialog.Builder(this)
             .setTitle("Confirmar acción")
             .setMessage("IA Personal solicita: $description.\n\n¿Autorizás esta acción ahora?")
             .setPositiveButton("Autorizar") { _, _ ->
@@ -491,7 +525,9 @@ class MainActivity : Activity() {
                 updateCommandState(deviceId, commandId, leaseToken, "rejected", "user_rejected", "El usuario rechazó la orden.")
             }
             .setCancelable(false)
-            .show()
+            .create()
+        confirmationDialog.setOnDismissListener { commandDialogShowing = false }
+        confirmationDialog.show()
     }
 
     private fun isAllowedCommand(type: String, payload: JSONObject): Boolean {
