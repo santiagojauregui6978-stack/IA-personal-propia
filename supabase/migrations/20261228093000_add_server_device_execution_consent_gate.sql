@@ -39,8 +39,8 @@ CREATE TABLE private.security_audit_events (
 
 ALTER TABLE private.execution_consents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE private.security_audit_events ENABLE ROW LEVEL SECURITY;
+GRANT USAGE ON SCHEMA private TO service_role;
 REVOKE ALL ON private.execution_consents, private.security_audit_events FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA private FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.grant_execution_consent(
   p_scope text,
