@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { finalCommandHttpResult } from "./command-response.ts";
 
 const allowedOrigins = new Set([
   "https://santiagojauregui6978-stack.github.io",
@@ -270,18 +271,7 @@ Deno.serve(async (req: Request) => {
     }, origin);
   }
   const finalStatus = Array.isArray(data) ? data[0]?.command_status : stateBody!.status;
-  // A cancelled automatic command must be a non-2xx response: Android's
-  // signedPost throws on non-2xx and therefore will not run the device effect.
-  if (finalStatus === "cancelled") {
-    return response(409, {
-      error: "execution_consent_missing_or_revoked",
-      status: "cancelled",
-      command_id: stateMatch![1],
-    }, origin);
-  }
-  return response(200, {
-    updated: true,
-    status: finalStatus,
-    command_id: stateMatch![1],
-  }, origin);
+  // Keep cancelled commands non-2xx so Android cannot run the device effect.
+  const finalResponse = finalCommandHttpResult(finalStatus, stateMatch![1]);
+  return response(finalResponse.httpStatus, finalResponse.body, origin);
 });
