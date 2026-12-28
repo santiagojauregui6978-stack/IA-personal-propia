@@ -1,0 +1,144 @@
+-- Integration checks for enqueue, claim and final execution gates.
+INSERT INTO auth.users(id) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+INSERT INTO private.paired_devices(id, owner_id, status) VALUES
+ ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','active'),
+ ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','active');
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+SELECT public.grant_execution_consent(
+ 'device_remote_execution','11111111-1111-4111-8111-111111111111',
+ ARRAY['open_camera'],now()+interval '1 day',
+ 'aaaaaaaa-0000-4000-8000-000000000101','device-grant-a'
+) AS consent_a $gset
+
+DO $$
+BEGIN
+  BEGIN
+    PERFORM public.grant_execution_consent(
+      'device_remote_execution','22222222-2222-4222-8222-222222222222',
+      ARRAY['open_camera'],now()+interval '1 day',
+      'aaaaaaaa-0000-4000-8000-000000000102','foreign-device-grant'
+    );
+    RAISE EXCEPTION 'foreign_device_grant_should_fail';
+  EXCEPTION WHEN SQLSTATE '28000' THEN NULL;
+  END;
+END;
+$$;
+
+RESET ROLE;
+SET ROLE service_role;
+
+-- Enqueue with a live exact grant becomes automatic (requires_confirmation=false).
+SELECT * FROM public.ia_personal_enqueue_device_command(
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111',
+ 'open_camera','{}'::jsonb,now()+interval '4 minutes',
+ 'aaaaaaaa-0000-4000-8000-000000000201'
+);
+DO $$
+BEGIN
+  IF (SELECT requires_confirmation FROM private.device_commands
+      WHERE idempotency_key='aaaaaaaa-0000-4000-8000-000000000201') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'active_consent_did_not_enable_automatic_delivery';
+  END IF;
+END;
+$$;
+
+-- Revoking after enqueue but before claim makes claim cancel, not deliver, the order.
+RESET ROLE;
+SET ROLE authenticated;
+SELECT public.revoke_execution_consent(
+ :'consent_a'::uuid,'aaaaaaaa-0000-4000-8000-000000000103','device-revoke-a'
+);
+RESET ROLE;
+SET ROLE service_role;
+SELECT * FROM public.ia_personal_claim_device_command('11111111-1111-4111-8111-111111111111');
+DO $$
+BEGIN
+  IF (SELECT status FROM private.device_commands
+      WHERE idempotency_key='aaaaaaaa-0000-4000-8000-000000000201') <> 'cancelled' THEN
+    RAISE EXCEPTION 'claim_did_not_cancel_revoked_automatic_command';
+  END IF;
+END;
+$$;
+
+-- A manual settings command remains confirmation-gated without remote consent.
+SELECT * FROM public.ia_personal_enqueue_device_command(
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111',
+ 'open_settings','{"screen":"bluetooth"}'::jsonb,now()+interval '4 minutes',
+ 'aaaaaaaa-0000-4000-8000-000000000202'
+);
+SELECT * FROM public.ia_personal_claim_device_command('11111111-1111-4111-8111-111111111111');
+DO $$
+DECLARE v_id uuid; v_lease uuid;
+BEGIN
+  SELECT id,lease_token INTO v_id,v_lease FROM private.device_commands
+  WHERE idempotency_key='aaaaaaaa-0000-4000-8000-000000000202';
+  IF (SELECT requires_confirmation FROM private.device_commands WHERE id=v_id) IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'manual_command_was_marked_automatic';
+  END IF;
+  PERFORM public.ia_personal_set_device_command_state(
+    '11111111-1111-4111-8111-111111111111',v_id,v_lease,'approved',NULL,NULL
+  );
+  PERFORM public.ia_personal_set_device_command_state(
+    '11111111-1111-4111-8111-111111111111',v_id,v_lease,'executing',NULL,NULL
+  );
+  IF (SELECT status FROM private.device_commands WHERE id=v_id) <> 'executing' THEN
+    RAISE EXCEPTION 'manual_confirmation_flow_failed';
+  END IF;
+END;
+$$;
+
+-- A fresh grant permits claim, but revocation after approval blocks the final executing gate.
+RESET ROLE;
+SET ROLE authenticated;
+SELECT public.grant_execution_consent(
+ 'device_remote_execution','11111111-1111-4111-8111-111111111111',
+ ARRAY['open_camera'],now()+interval '1 day',
+ 'aaaaaaaa-0000-4000-8000-000000000104','device-grant-b'
+) AS consent_b $gset
+RESET ROLE;
+SET ROLE service_role;
+SELECT * FROM public.ia_personal_enqueue_device_command(
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111',
+ 'open_camera','{}'::jsonb,now()+interval '4 minutes',
+ 'aaaaaaaa-0000-4000-8000-000000000203'
+);
+SELECT * FROM public.ia_personal_claim_device_command('11111111-1111-4111-8111-111111111111');
+DO $$
+DECLARE v_id uuid; v_lease uuid;
+BEGIN
+  SELECT id,lease_token INTO v_id,v_lease FROM private.device_commands
+  WHERE idempotency_key='aaaaaaaa-0000-4000-8000-000000000203';
+  PERFORM public.ia_personal_set_device_command_state(
+    '11111111-1111-4111-8111-111111111111',v_id,v_lease,'approved',NULL,NULL
+  );
+END;
+$$;
+RESET ROLE;
+SET ROLE authenticated;
+SELECT public.revoke_execution_consent(
+ :'consent_b'::uuid,'aaaaaaaa-0000-4000-8000-000000000105','device-revoke-b'
+);
+RESET ROLE;
+SET ROLE service_role;
+DO $$
+DECLARE v_id uuid; v_lease uuid; v_status text;
+BEGIN
+  SELECT id,lease_token INTO v_id,v_lease FROM private.device_commands
+  WHERE idempotency_key='aaaaaaaa-0000-4000-8000-000000000203';
+  SELECT command_status INTO v_status FROM public.ia_personal_set_device_command_state(
+    '11111111-1111-4111-8111-111111111111',v_id,v_lease,'executing',NULL,NULL
+  );
+  IF v_status <> 'cancelled' THEN
+    RAISE EXCEPTION 'final_gate_did_not_cancel_revoked_command';
+  END IF;
+  IF (SELECT status FROM private.device_commands WHERE id=v_id) <> 'cancelled' THEN
+    RAISE EXCEPTION 'final_gate_cancelled_state_not_persisted';
+  END IF;
+END;
+$$;
+
+\echo 'PASS: owner-bound grants, enqueue mode, claim gate, manual flow, and final execution gate'
