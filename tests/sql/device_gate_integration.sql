@@ -141,4 +141,37 @@ BEGIN
 END;
 $$;
 
+-- With an active grant at both gates, the automatic transition is allowed.
+RESET ROLE;
+SET ROLE authenticated;
+SELECT public.grant_execution_consent(
+ 'device_remote_execution','11111111-1111-4111-8111-111111111111',
+ ARRAY['open_camera'],now()+interval '1 day',
+ 'aaaaaaaa-0000-4000-8000-000000000106','device-grant-c'
+) AS consent_c \gset
+RESET ROLE;
+SET ROLE service_role;
+SELECT * FROM public.ia_personal_enqueue_device_command(
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111',
+ 'open_camera','{}'::jsonb,now()+interval '4 minutes',
+ 'aaaaaaaa-0000-4000-8000-000000000204'
+);
+SELECT * FROM public.ia_personal_claim_device_command('11111111-1111-4111-8111-111111111111');
+DO $
+DECLARE v_id uuid; v_lease uuid; v_status text;
+BEGIN
+  SELECT id,lease_token INTO v_id,v_lease FROM private.device_commands
+  WHERE idempotency_key='aaaaaaaa-0000-4000-8000-000000000204';
+  PERFORM public.ia_personal_set_device_command_state(
+    '11111111-1111-4111-8111-111111111111',v_id,v_lease,'approved',NULL,NULL
+  );
+  SELECT command_status INTO v_status FROM public.ia_personal_set_device_command_state(
+    '11111111-1111-4111-8111-111111111111',v_id,v_lease,'executing',NULL,NULL
+  );
+  IF v_status <> 'executing' THEN
+    RAISE EXCEPTION 'active_consent_did_not_allow_final_execution_gate';
+  END IF;
+END;
+$;
+
 \echo 'PASS: owner-bound grants, enqueue mode, claim gate, manual flow, and final execution gate'
