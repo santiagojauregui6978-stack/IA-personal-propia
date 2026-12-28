@@ -33,7 +33,8 @@ import java.security.spec.ECGenParameterSpec
  *
  * Las acciones locales usan destinos enumerados. El emparejamiento registra
  * únicamente la clave pública; la clave privada se genera y permanece en Android Keystore.
- * Las órdenes remotas permitidas se consultan manualmente y requieren confirmación local.
+ * Las órdenes remotas se consultan automáticamente mientras la actividad está visible.
+ * La ejecución mantiene la confirmación local salvo autorización doble explícita.
  */
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -470,6 +471,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 commandPollInProgress = false
                 commandButton.isEnabled = true
+                if (!activityResumed) return@runOnUiThread
                 if (!silent || pending != null) status.text = message
                 pending?.let { showCommandConfirmation(deviceId, it) }
             }
