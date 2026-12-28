@@ -16,6 +16,12 @@ GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
 GRANT USAGE ON SCHEMA private TO service_role;
 GRANT USAGE ON SCHEMA public TO authenticated, service_role;
 
+CREATE TABLE private.conversations (
+  id uuid PRIMARY KEY,
+  owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  title text NOT NULL DEFAULT ''
+);
+
 CREATE TABLE private.paired_devices (
   id uuid PRIMARY KEY,
   owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
