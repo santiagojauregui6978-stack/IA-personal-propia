@@ -270,9 +270,19 @@ Deno.serve(async (req: Request) => {
         invalidTransition ? "command_transition_not_allowed" : "command_update_failed",
     }, origin);
   }
+  const finalStatus = Array.isArray(data) ? data[0]?.command_status : stateBody!.status;
+  // A cancelled automatic command must be a non-2xx response: Android's
+  // signedPost throws on non-2xx and therefore will not run the device effect.
+  if (finalStatus === "cancelled") {
+    return response(409, {
+      error: "execution_consent_missing_or_revoked",
+      status: "cancelled",
+      command_id: stateMatch![1],
+    }, origin);
+  }
   return response(200, {
     updated: true,
-    status: Array.isArray(data) ? data[0]?.command_status : stateBody!.status,
+    status: finalStatus,
     command_id: stateMatch![1],
   }, origin);
 });
