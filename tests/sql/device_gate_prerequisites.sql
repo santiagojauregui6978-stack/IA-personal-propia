@@ -22,6 +22,8 @@ CREATE TABLE private.conversations (
   title text NOT NULL DEFAULT ''
 );
 
+GRANT SELECT ON private.conversations TO service_role;
+
 CREATE TABLE private.paired_devices (
   id uuid PRIMARY KEY,
   owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
