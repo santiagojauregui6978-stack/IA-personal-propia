@@ -407,11 +407,7 @@ class MainActivity : Activity() {
             val responseCode = connection.responseCode
             val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
             val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
-            val response = JSONObject(responseText)
-            if (responseCode !in 200..299) {
-                throw IllegalStateException(response.optString("error", "request_failed"))
-            }
-            return response
+            return parseSignedHttpResponse(responseCode, responseText)
         } finally {
             connection.disconnect()
         }
@@ -525,9 +521,15 @@ class MainActivity : Activity() {
         status.text = "Registrando tu autorización…"
         Thread {
             try {
-                updateCommandStateBlocking(deviceId, commandId, leaseToken, "approved", null, null)
-                updateCommandStateBlocking(deviceId, commandId, leaseToken, "executing", null, null)
-                runOnUiThread {
+                executeAfterServerTransitions(
+                    approve = {
+                        updateCommandStateBlocking(deviceId, commandId, leaseToken, "approved", null, null)
+                    },
+                    markExecuting = {
+                        updateCommandStateBlocking(deviceId, commandId, leaseToken, "executing", null, null)
+                    },
+                    execute = {
+                        runOnUiThread {
                     // Volver a comprobar la política justo antes de abrir la app.
                     // Si se pausó o revocó mientras se validaba la orden, no ejecutar.
                     val stillAuthorized = automaticPolicyAction == null ||
@@ -560,7 +562,9 @@ class MainActivity : Activity() {
                             runOnUiThread { status.text = "La acción fue procesada, pero no se pudo registrar el resultado en el servidor." }
                         }
                     }.start()
-                }
+                        }
+                    }
+                )
             } catch (e: Exception) {
                 runOnUiThread { status.text = "No se autorizó ni ejecutó la orden: ${friendlyNetworkError(e)}" }
             }
