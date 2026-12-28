@@ -455,6 +455,91 @@ GRANT EXECUTE ON FUNCTION private.device_command_consent_action(text, jsonb) TO 
 GRANT EXECUTE ON FUNCTION private.lock_active_device_command_consent(uuid, uuid, text, jsonb) TO service_role;
 
 
+CREATE OR REPLACE FUNCTION public.ia_personal_enqueue_device_command(
+  p_owner_id uuid,
+  p_device_id uuid,
+  p_command_type text,
+  p_payload jsonb,
+  p_expires_at timestamptz,
+  p_idempotency_key uuid
+)
+RETURNS TABLE(command_id uuid, command_status text, command_expires_at timestamptz)
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $
+DECLARE
+  v_command private.device_commands%ROWTYPE;
+  v_consent_id uuid;
+  v_requires_confirmation boolean;
+BEGIN
+  IF p_owner_id IS NULL OR p_device_id IS NULL OR p_idempotency_key IS NULL
+     OR p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object'
+     OR p_expires_at IS NULL
+     OR p_expires_at <= clock_timestamp()
+     OR p_expires_at > clock_timestamp() + interval '5 minutes' THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'invalid_device_command';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM private.paired_devices d
+    WHERE d.id = p_device_id AND d.owner_id = p_owner_id AND d.status = 'active'
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE = '28000', MESSAGE = 'device_not_active_or_not_owned';
+  END IF;
+
+  IF p_command_type = 'open_app' THEN
+    IF jsonb_object_length(p_payload) <> 1
+       OR p_payload->>'package' NOT IN ('com.whatsapp', 'com.android.chrome') THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'unsupported_app_command';
+    END IF;
+  ELSIF p_command_type = 'open_settings' THEN
+    IF jsonb_object_length(p_payload) <> 1
+       OR p_payload->>'screen' NOT IN ('general', 'bluetooth') THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'unsupported_settings_command';
+    END IF;
+  ELSIF p_command_type IN ('open_camera', 'open_alarms') THEN
+    IF p_payload <> '{}'::jsonb THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'unexpected_command_payload';
+    END IF;
+  ELSE
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'unsupported_device_command';
+  END IF;
+
+  -- The server, not the caller or Android client, derives the action and
+  -- chooses automatic vs. manual delivery from the exact active grant.
+  v_consent_id := private.lock_active_device_command_consent(
+    p_owner_id, p_device_id, p_command_type, p_payload
+  );
+  v_requires_confirmation := v_consent_id IS NULL;
+
+  INSERT INTO private.device_commands(
+    owner_id, device_id, command_type, payload, requires_confirmation,
+    idempotency_key, expires_at
+  )
+  VALUES (
+    p_owner_id, p_device_id, p_command_type, p_payload, v_requires_confirmation,
+    p_idempotency_key, p_expires_at
+  )
+  ON CONFLICT (owner_id, idempotency_key) DO NOTHING;
+
+  SELECT c.* INTO v_command
+  FROM private.device_commands c
+  WHERE c.owner_id = p_owner_id AND c.idempotency_key = p_idempotency_key;
+
+  IF v_command.device_id <> p_device_id
+     OR v_command.command_type <> p_command_type
+     OR v_command.payload <> p_payload THEN
+    RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'idempotency_key_conflict';
+  END IF;
+
+  RETURN QUERY SELECT v_command.id, v_command.status, v_command.expires_at;
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.ia_personal_enqueue_device_command(uuid, uuid, text, jsonb, timestamptz, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.ia_personal_enqueue_device_command(uuid, uuid, text, jsonb, timestamptz, uuid) TO service_role;
+
 CREATE OR REPLACE FUNCTION public.ia_personal_claim_device_command(p_device_id uuid)
 RETURNS TABLE(
   command_id uuid,
