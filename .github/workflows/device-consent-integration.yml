@@ -67,6 +67,11 @@ jobs:
             echo "Revocation did not wait for the active consent share-lock (elapsed=${ELAPSED}s)"
             exit 1
           fi
-          psql -h 127.0.0.1 -U postgres -d device_gate_test -v ON_ERROR_STOP=1 \
-            -c "DO \\$\\$ BEGIN IF EXISTS (SELECT 1 FROM private.execution_consents WHERE id='${CONSENT_ID}'::uuid AND status='active') THEN RAISE EXCEPTION 'revoked_consent_still_active'; END IF; END; \\$\\$;"
+          ACTIVE_COUNT=$(psql -h 127.0.0.1 -U postgres -d device_gate_test -Atv ON_ERROR_STOP=1 \
+            -c "SELECT count(*) FROM private.execution_consents WHERE id='${CONSENT_ID}'::uuid AND status='active'")
+          if [ "$ACTIVE_COUNT" != "0" ]; then
+            echo "Revoked consent is still active (count=${ACTIVE_COUNT})"
+            exit 1
+          fi
+          echo "PASS: concurrent revocation waited for the lock and the exact consent is no longer active"
 # Candidate-only trigger; all SQL runs against the disposable PostgreSQL service above.
