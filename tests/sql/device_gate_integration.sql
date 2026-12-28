@@ -5,6 +5,8 @@ INSERT INTO auth.users(id) VALUES
 INSERT INTO private.paired_devices(id, owner_id, status) VALUES
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','active'),
  ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','active');
+INSERT INTO private.conversations(id, owner_id, title) VALUES
+ ('33333333-3333-4333-8333-333333333333','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Consent integration test');
 
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
@@ -45,6 +47,28 @@ BEGIN
   END IF;
 END;
 $$;
+
+-- Conversation-scoped enqueue must derive the same automatic flag from the exact grant.
+SELECT * FROM public.ia_personal_enqueue_device_command_for_conversation(
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+ '11111111-1111-4111-8111-111111111111',
+ '33333333-3333-4333-8333-333333333333',
+ 'open_camera','{}'::jsonb,now()+interval '4 minutes',
+ 'aaaaaaaa-0000-4000-8000-000000000205'
+);
+DO $
+BEGIN
+  IF (SELECT requires_confirmation FROM private.device_commands
+      WHERE idempotency_key='aaaaaaaa-0000-4000-8000-000000000205') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'conversation_enqueue_did_not_apply_active_consent';
+  END IF;
+  IF (SELECT conversation_id FROM private.device_commands
+      WHERE idempotency_key='aaaaaaaa-0000-4000-8000-000000000205')
+      IS DISTINCT FROM '33333333-3333-4333-8333-333333333333'::uuid THEN
+    RAISE EXCEPTION 'conversation_enqueue_lost_conversation_binding';
+  END IF;
+END;
+$;
 
 -- Revoking after enqueue but before claim makes claim cancel, not deliver, the order.
 RESET ROLE;
