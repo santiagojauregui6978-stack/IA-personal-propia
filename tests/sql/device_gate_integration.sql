@@ -200,3 +200,75 @@ END;
 $$;
 
 \echo 'PASS: owner-bound grants, enqueue mode, claim gate, manual flow, and final execution gate'
+
+
+-- Idempotent grant retries return the same consent; a changed fingerprint is rejected.
+RESET ROLE;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+DO $$
+DECLARE
+  v_expiry timestamptz := now() + interval '1 day';
+  v_first uuid;
+  v_retry uuid;
+BEGIN
+  v_first := public.grant_execution_consent(
+    'device_remote_execution','11111111-1111-4111-8111-111111111111',
+    ARRAY['open_camera'],v_expiry,
+    'aaaaaaaa-0000-4000-8000-000000000107','idempotent-grant'
+  );
+  v_retry := public.grant_execution_consent(
+    'device_remote_execution','11111111-1111-4111-8111-111111111111',
+    ARRAY['open_camera'],v_expiry,
+    'aaaaaaaa-0000-4000-8000-000000000107','idempotent-grant'
+  );
+  IF v_first IS DISTINCT FROM v_retry THEN
+    RAISE EXCEPTION 'idempotent_grant_retry_returned_different_consent';
+  END IF;
+
+  BEGIN
+    PERFORM public.grant_execution_consent(
+      'device_remote_execution','11111111-1111-4111-8111-111111111111',
+      ARRAY['open_camera'],v_expiry,
+      'aaaaaaaa-0000-4000-8000-000000000107','changed-fingerprint'
+    );
+    RAISE EXCEPTION 'idempotency_fingerprint_mismatch_was_accepted';
+  EXCEPTION WHEN unique_violation THEN
+    NULL;
+  END;
+END;
+$$;
+
+-- Authenticated clients cannot read or write the private consent/audit tables directly.
+DO $$
+BEGIN
+  BEGIN
+    PERFORM 1 FROM private.execution_consents;
+    RAISE EXCEPTION 'authenticated_direct_consent_read_was_allowed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    PERFORM 1 FROM private.security_audit_events;
+    RAISE EXCEPTION 'authenticated_direct_audit_read_was_allowed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO private.execution_consents(
+      owner_id, scope, resource_id, actions, valid_until, request_id, request_fingerprint
+    ) VALUES (
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','device_remote_execution',
+      '11111111-1111-4111-8111-111111111111',ARRAY['open_camera'],
+      now()+interval '1 day','aaaaaaaa-0000-4000-8000-000000000108','direct-write'
+    );
+    RAISE EXCEPTION 'authenticated_direct_consent_write_was_allowed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END;
+$$;
+
+\\echo 'PASS: consent idempotency, fingerprint mismatch rejection, and private-table access denial'
