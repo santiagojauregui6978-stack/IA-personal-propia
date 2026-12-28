@@ -278,6 +278,8 @@ $$;
 \echo 'PASS: consent idempotency, fingerprint mismatch rejection, and private-table access denial'
 
 
+RESET ROLE;
+
 -- Revoking one grant does not revoke another independent active grant for the same device/action.
 DO $$
 BEGIN
