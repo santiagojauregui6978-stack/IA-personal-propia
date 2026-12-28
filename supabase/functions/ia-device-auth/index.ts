@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { finalCommandHttpResult } from "./command-response.ts";
 
 const allowedOrigins = new Set([
   "https://santiagojauregui6978-stack.github.io",
@@ -93,7 +94,6 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return response(405, { error: "method_not_allowed" }, origin);
   }
-  if (req.method !== "POST") return response(405, { error: "method_not_allowed" }, origin);
 
   const url = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -229,8 +229,8 @@ Deno.serve(async (req: Request) => {
       authenticated: true,
       device_id: deviceId,
       server_time: new Date().toISOString(),
-      capabilities: ["manual_command_polling", "local_confirmation"],
-      message: "Dispositivo autenticado. Podés consultar órdenes manualmente; cada acción requiere confirmación en el teléfono.",
+      capabilities: ["manual_command_polling", "server_consent_gated_automatic_commands", "local_policy_gate", "local_confirmation"],
+      message: "Dispositivo autenticado. Las órdenes automáticas requieren consentimiento vigente del servidor y permiso local; las demás requieren confirmación en el teléfono.",
     }, origin);
   }
 
@@ -270,9 +270,8 @@ Deno.serve(async (req: Request) => {
         invalidTransition ? "command_transition_not_allowed" : "command_update_failed",
     }, origin);
   }
-  return response(200, {
-    updated: true,
-    status: Array.isArray(data) ? data[0]?.command_status : stateBody!.status,
-    command_id: stateMatch![1],
-  }, origin);
+  const finalStatus = Array.isArray(data) ? data[0]?.command_status : stateBody!.status;
+  // Keep cancelled commands non-2xx so Android cannot run the device effect.
+  const finalResponse = finalCommandHttpResult(finalStatus, stateMatch![1]);
+  return response(finalResponse.httpStatus, finalResponse.body, origin);
 });
