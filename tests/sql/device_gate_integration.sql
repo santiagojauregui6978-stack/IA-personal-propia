@@ -271,4 +271,4 @@ BEGIN
 END;
 $$;
 
-\\echo 'PASS: consent idempotency, fingerprint mismatch rejection, and private-table access denial'
+\echo 'PASS: consent idempotency, fingerprint mismatch rejection, and private-table access denial'
