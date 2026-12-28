@@ -37,6 +37,28 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U postgres -d device_gate_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261228093000_add_server_device_execution_consent_gate.sql
+
+      - name: Verify consent lock serializes with concurrent revocation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d device_gate_test -v ON_ERROR_STOP=1 \
+            -c "BEGIN; SET ROLE service_role; SELECT private.lock_active_device_command_consent('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','open_camera','{}'::jsonb); SELECT pg_sleep(4); COMMIT;" \
+            > /tmp/consent-lock-holder.log &
+          LOCK_PID=$!
+          sleep 1
+          START=$(date +%s)
+          psql -h 127.0.0.1 -U postgres -d device_gate_test -v ON_ERROR_STOP=1 \
+            -c "SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT public.revoke_execution_consent((SELECT id FROM private.execution_consents WHERE request_id='aaaaaaaa-0000-4000-8000-000000000106'),'aaaaaaaa-0000-4000-8000-000000000109','concurrent-revoke');"
+          ELAPSED=$(( $(date +%s) - START ))
+          wait "$LOCK_PID"
+          if [ "$ELAPSED" -lt 2 ]; then
+            echo "Revocation did not wait for the active consent share-lock (elapsed=${ELAPSED}s)"
+            exit 1
+          fi
+          psql -h 127.0.0.1 -U postgres -d device_gate_test -v ON_ERROR_STOP=1 \
+            -c "SET ROLE service_role; DO \$\$ BEGIN IF private.lock_active_device_command_consent('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','open_camera','{}'::jsonb) IS NOT NULL THEN RAISE EXCEPTION 'revoked_consent_still_authorizes_execution'; END IF; END; \$\$;"
       - name: Verify enqueue, claim and final execution gates
         env:
           PGPASSWORD: postgres
