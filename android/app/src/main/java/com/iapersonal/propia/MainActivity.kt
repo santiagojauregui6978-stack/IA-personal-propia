@@ -56,7 +56,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val COMMAND_POLL_INTERVAL_MS = 15_000L
+        private const val COMMAND_POLL_INTERVAL_MS = 30_000L
         private const val KEY_ALIAS = "ia_personal_device_signing_v1"
         private const val ENROLL_URL =
             "https://nyoaaaapshdptqiwjtpv.supabase.co/functions/v1/ia-device-enroll"
