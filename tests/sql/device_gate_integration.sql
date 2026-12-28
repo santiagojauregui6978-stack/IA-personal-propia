@@ -133,6 +133,10 @@ SET ROLE authenticated;
 SELECT public.revoke_execution_consent(
  :'consent_b'::uuid,'aaaaaaaa-0000-4000-8000-000000000105','device-revoke-b'
 );
+-- Repeating the same revoke request is idempotent.
+SELECT public.revoke_execution_consent(
+ :'consent_b'::uuid,'aaaaaaaa-0000-4000-8000-000000000105','device-revoke-b'
+);
 RESET ROLE;
 SET ROLE service_role;
 DO $$
@@ -272,3 +276,23 @@ END;
 $$;
 
 \echo 'PASS: consent idempotency, fingerprint mismatch rejection, and private-table access denial'
+
+
+-- Revoking one grant does not revoke another independent active grant for the same device/action.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM private.execution_consents
+    WHERE owner_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      AND scope = 'device_remote_execution'
+      AND resource_id = '11111111-1111-4111-8111-111111111111'
+      AND 'open_camera' = ANY(actions)
+      AND status = 'active'
+      AND valid_until > clock_timestamp()
+  ) THEN
+    RAISE EXCEPTION 'revoking_one_grant_disabled_all_matching_grants';
+  END IF;
+END;
+$$;
+
+\\echo 'PASS: repeated revoke is idempotent and independent grants remain active'
