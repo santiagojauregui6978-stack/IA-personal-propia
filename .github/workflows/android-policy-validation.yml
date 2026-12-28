@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - android-local-policy-foundation
+      - android-server-confirmation-gate
     paths:
       - "android/**"
       - ".github/workflows/android-policy-validation.yml"
@@ -11,6 +12,7 @@ on:
     branches:
       - android-unattended-architecture
       - android-local-policy-foundation
+      - android-policy-command-gate
     paths:
       - "android/**"
       - ".github/workflows/android-policy-validation.yml"

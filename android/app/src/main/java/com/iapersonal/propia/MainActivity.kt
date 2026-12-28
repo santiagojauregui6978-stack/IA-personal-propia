@@ -407,11 +407,7 @@ class MainActivity : Activity() {
             val responseCode = connection.responseCode
             val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
             val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
-            val response = JSONObject(responseText)
-            if (responseCode !in 200..299) {
-                throw IllegalStateException(response.optString("error", "request_failed"))
-            }
-            return response
+            return parseSignedHttpResponse(responseCode, responseText)
         } finally {
             connection.disconnect()
         }
@@ -463,11 +459,19 @@ class MainActivity : Activity() {
             return
         }
 
-        // La autorización local es la única que puede habilitar el camino automático.
-        // Si no está activa o la acción no está seleccionada, se conserva la confirmación manual.
+        // El servidor debe indicar explícitamente que esta orden no requiere
+        // confirmación individual; si el campo falta, se conserva el flujo manual.
+        // La política local Keystore sigue siendo una segunda condición obligatoria.
         val policyAction = RemoteCommandPolicy.actionForAutomaticExecution(type, payload)
-        if (policyAction != null && DeviceExecutionPolicyStore(this).allows(policyAction)) {
-            status.text = "Orden autorizada por la política local: ${commandDescription(type, payload)}."
+        val requiresServerConfirmation = command.optBoolean("requires_confirmation", true)
+        val localPolicyAllows = policyAction != null &&
+            DeviceExecutionPolicyStore(this).allows(policyAction)
+        if (RemoteCommandPolicy.canExecuteAutomatically(
+                requiresServerConfirmation,
+                policyAction,
+                localPolicyAllows
+            )) {
+            status.text = "Orden autorizada por servidor y política local: ${commandDescription(type, payload)}."
             approveAndExecuteCommand(deviceId, commandId, leaseToken, type, payload, policyAction)
             return
         }
@@ -517,9 +521,15 @@ class MainActivity : Activity() {
         status.text = "Registrando tu autorización…"
         Thread {
             try {
-                updateCommandStateBlocking(deviceId, commandId, leaseToken, "approved", null, null)
-                updateCommandStateBlocking(deviceId, commandId, leaseToken, "executing", null, null)
-                runOnUiThread {
+                executeAfterServerTransitions(
+                    approve = {
+                        updateCommandStateBlocking(deviceId, commandId, leaseToken, "approved", null, null)
+                    },
+                    markExecuting = {
+                        updateCommandStateBlocking(deviceId, commandId, leaseToken, "executing", null, null)
+                    },
+                    execute = {
+                        runOnUiThread {
                     // Volver a comprobar la política justo antes de abrir la app.
                     // Si se pausó o revocó mientras se validaba la orden, no ejecutar.
                     val stillAuthorized = automaticPolicyAction == null ||
@@ -552,7 +562,9 @@ class MainActivity : Activity() {
                             runOnUiThread { status.text = "La acción fue procesada, pero no se pudo registrar el resultado en el servidor." }
                         }
                     }.start()
-                }
+                        }
+                    }
+                )
             } catch (e: Exception) {
                 runOnUiThread { status.text = "No se autorizó ni ejecutó la orden: ${friendlyNetworkError(e)}" }
             }
@@ -628,6 +640,7 @@ class MainActivity : Activity() {
         "invalid_device_signature" -> "El servidor no pudo validar la firma del teléfono."
         "command_lease_expired_or_invalid" -> "La autorización venció. Consultá nuevamente."
         "command_transition_not_allowed" -> "El servidor rechazó ese cambio de estado."
+        "execution_consent_missing_or_revoked" -> "El permiso de ejecución automática ya no está vigente. La orden se canceló y no se ejecutó."
         else -> "No se pudo conectar o validar la solicitud. Revisá Internet e intentá nuevamente."
     }
 
