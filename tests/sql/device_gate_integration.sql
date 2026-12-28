@@ -295,4 +295,4 @@ BEGIN
 END;
 $$;
 
-\\echo 'PASS: repeated revoke is idempotent and independent grants remain active'
+SELECT 'PASS: repeated revoke is idempotent and independent grants remain active';
