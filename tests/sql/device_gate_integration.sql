@@ -157,7 +157,7 @@ SELECT * FROM public.ia_personal_enqueue_device_command(
  'aaaaaaaa-0000-4000-8000-000000000204'
 );
 SELECT * FROM public.ia_personal_claim_device_command('11111111-1111-4111-8111-111111111111');
-DO $
+DO $$
 DECLARE v_id uuid; v_lease uuid; v_status text;
 BEGIN
   SELECT id,lease_token INTO v_id,v_lease FROM private.device_commands
@@ -172,6 +172,6 @@ BEGIN
     RAISE EXCEPTION 'active_consent_did_not_allow_final_execution_gate';
   END IF;
 END;
-$;
+$$;
 
 \echo 'PASS: owner-bound grants, enqueue mode, claim gate, manual flow, and final execution gate'
