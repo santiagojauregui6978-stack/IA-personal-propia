@@ -636,6 +636,7 @@ class MainActivity : Activity() {
         "invalid_device_signature" -> "El servidor no pudo validar la firma del teléfono."
         "command_lease_expired_or_invalid" -> "La autorización venció. Consultá nuevamente."
         "command_transition_not_allowed" -> "El servidor rechazó ese cambio de estado."
+        "execution_consent_missing_or_revoked" -> "El permiso de ejecución automática ya no está vigente. La orden se canceló y no se ejecutó."
         else -> "No se pudo conectar o validar la solicitud. Revisá Internet e intentá nuevamente."
     }
 
